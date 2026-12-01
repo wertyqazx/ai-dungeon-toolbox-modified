@@ -1,0 +1,44 @@
+[
+  {
+    "title": "👫 Relationship",
+    "type": "Component - Character",
+    "value": "> Type: Name the type of relationship this is. Just include the name.\n> Between: List the names of the people this relationship is between. Just include the names.\n> Nature: Describe the nature of this relationship: how it is expressed, how it affects those involved. Size: 50\n> History: Describe how this relationship was first formed, and how it has changed over time. Size: 40\n\n> Special Instructions: When possible, create a relationship between named characters that already have components. Ignore this instruction if there is a request for a specific relationship or a relatonship between specific characters.",
+    "description": "How the associated characters relate to one-another."
+  },
+  {
+    "title": "🏡 Location",
+    "type": "Component - World",
+    "value": "> Name: The location's name, and only the name. \n> Within: The region or location this location is within. Use one that has already been generated if it makes sense. Just include the name.\n> Appearance: Describe what the location looks and sounds like. Size: 50\n> Features: Describe the most significant or interesting features of this location. Include any hazards. Size: 50\n\n> Special Instructions: A location can be a house, a building, a large vehicle, or a natural space. If the story takes place on Earth, it might be a real place.",
+    "description": "Details about a specific place."
+  },
+  {
+    "title": "👹 Species",
+    "type": "Component - World",
+    "value": "> Name: The name of this species, and Just include the name. \n> Where: The world, region, or location this species can be predominantly found.  Use one that has already been generated if it makes sense. Just include the name.\n> Appearance: Describe what a typical example of this species looks like, and the range of appearances they can have. Size: 50\n> Behavior: Describe how this species usually behave.s Size: 25\n> Features: Describe what capabilities this species has and what makes them unique. Size: 30\n\n> Special Instructions: A species can be a humanoid species, an animal, a monster, etc.",
+    "description": "Details about a specific species."
+  },
+  {
+    "title": "📜 Lore",
+    "type": "Component - World",
+    "value": "> Name: The topic of this lore. Just include the name of the topic.\n> Where: The world, region, or location the topic is in. Use one that has already been generated if it makes sense. Just include the name.\n> Details: Describe what is interesting, significant, or plot-relevant about the topic. Who knows this lore? Is it a rumor or a verifiable fact? How does it relate to the world at large? Size: 100\n\n> Special Instructions:  Lore can be any person, place, object, or event that is historically and/or culturally significant enough for people to tell stories about it.",
+    "description": "A specific piece of knowledge tied to the world."
+  },
+  {
+    "title": "🎁 Item",
+    "type": "Component - World",
+    "value": "> Name: The name of the item.\n> Where: The character who owns this item or the region or location this item is at. Use one that has already been generated if it makes sense. Just include the name.\n> Appearance: Describe what the item looks like. Size: 30 \n> Details: Describe what makes the item special, useful, or valuable. Size: 30\n> History: Include key details from item's past, whether it has been used for anything significant, owned by someone important, or created in a unique way. Size: 25",
+    "description": "Details about a specific object."
+  },
+  {
+    "title": "🎉 Event",
+    "type": "Component - World",
+    "value": "> Name: What is the name of this event? It doesn't need to be a proper name.\n> Where: Where did this event occur? A specific place name. Use an existing Region or Location name if they make sense.\n> When: When did this event occur? A specific date works, but is not necessary.\n> Who: Who was involved in this event? A list of participants or \"None\" if no people were involved.\n> What: What happened? Why is it important? Size: 75",
+    "description": "Details about a specific occurrence."
+  },
+  {
+    "title": "🦄 Quest",
+    "type": "Component - World",
+    "value": "> Name: What is the name of this quest? It doesn't need to be a proper name.\n> Location: Where does this quest start? Just include the name.\n> Giver: Who is offering this quest? Just include the name.\n> Reward: What is being offered for completing the quest? Size: 15\n> Task: What must be done to complete this quest? Size: 75",
+    "description": "Details about a task and its rewards."
+  }
+]

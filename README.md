@@ -79,7 +79,7 @@ Edit the **World Calendar** Story Card Entry to set the date or era, for example
 
 While Optimized Context is on, `:help`, `:list`, `:relationships` and their aliases remain available, along with `:1`–`:4` for existing Ideas. An enabled calendar also supports date and help commands, cancellation with `:no`, and `:undo`.
 
-Toolbox context assembly, model-based tools, schedules, `:skip` and `:yes` resume after Optimized Context is off. Settings, cards, and the calendar state are retained. The script reads `info.useCacheEfficient`; if Input does not receive that field, it uses the last mode until a later hook reports the change.
+Toolbox context assembly, model-based tools, schedules, `:skip` and `:yes` resume after Optimized Context is off. Settings, cards, and the calendar state are retained. The script reads `info.useCacheEfficient`. If Input does not receive that field, it uses the last mode until a later hook reports the change.
 
 ## Documentation and tests
 
