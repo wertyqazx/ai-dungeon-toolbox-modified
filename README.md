@@ -1,0 +1,100 @@
+# 🧰 Toolbox Modified
+
+A modified edition of [FaraC’s Toolbox v3.34](https://github.com/FaraC-scripts/Toolbox/tree/b75a455261b234e4958f1f33999a9a6518aec115) for AI Dungeon, with the date-only [Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar) engine built in. Use scripted tools, manage story context and summaries, and track the date and season in your adventure.
+
+## Features
+
+- Colon commands for story ideas, scene changes, card generation, character thoughts, and other Toolbox tools.
+- Ideas generates four suggestions. Choose an existing suggestion with `:1` through `:4`.
+- Card generation supports Story Cards, Prompt Cards, free-form entries, and 14 editable templates. Retry and edits to generated output preserve card format and field changes.
+- Smart Context manages Prompt Card order and visibility. Smart Summary can compress earlier story text and consolidate existing summaries within the context budget.
+- Supports recurring tool commands, Universal Generator placeholders, and Dynamic Opening.
+- Simple Calendar tracks the date and Northern Hemisphere seasons. It supports time skips, confirmation, undo, and manual editing of the date and era. The bundled calendar engine is disabled by default.
+- With Optimized Context on, help, the tool list, card relationships, existing Ideas choices, and calendar utilities remain available. Context-dependent tools resume automatically when it is off.
+
+This edition replaces CYOA with Ideas and removes the original Use tool. Calendar dates advance through explicit changes. Weather, travel, events, Inner Self, and Auto-Cards are outside this bundle.
+
+## Installation
+
+Open your scenario’s **Details → Scripting**, enable scripts, and open the scripting editor. Paste each file from [`scripts/`](scripts/) into its corresponding tab.
+
+| File | Script tab |
+| --- | --- |
+| [`library.js`](scripts/library.js) | Library |
+| [`input.js`](scripts/input.js) | Input |
+| [`context.js`](scripts/context.js) | Context |
+| [`output.js`](scripts/output.js) | Output |
+
+Save all four tabs. If upgrading from Toolbox v3.34 or a prior Toolbox Modified build, replace that script in place. Saved settings and cards carry over. To enable Simple Calendar, run a turn with Optimized Context off, then set `Enabled: true` in the **World Calendar** Story Card Description.
+
+## Toolbox commands
+
+Enter Toolbox commands as **Do** or **Say** actions. Start a command with a colon and add the request after the command name.
+
+| Command | Alias | Description |
+| --- | --- | --- |
+| `:ideas` | `:a` | Generate four ways to continue the story. |
+| `:snapshot` | `:s` | Describe what a subject looks like. |
+| `:mindview` | `:m` | Show a character’s inner monologue. |
+| `:map` | `:w` | Describe a location’s layout and connections. |
+| `:fastforward` | `:f` | Narrate the events leading up to a later scene. |
+| `:protagonist` | `:p` | Switch the character you play. |
+| `:direct` | `:d` | Give instructions for the scene. |
+| `:card` | `:c` | Generate a Story Card or Prompt Card. |
+| `:update` | `:u` | Update an existing card. |
+| `:motive` | `:v` | Record a character’s current motivation. |
+| `:reflect` | `:x` | Record a character’s thoughts. |
+| `:relationships` | `:r` | Show connections recorded in cards. |
+| `:speed` | `:z` | Set the story’s pacing multiplier or reset it. |
+| `:help` | `:h` | Show help for Toolbox and Simple Calendar. |
+| `:list` | `:l` | List available Toolbox commands. |
+
+Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a template with `-t`, for example `:card -s -t=character Mara` or `:card -s -t="Trade Route" Amber Road`. Omit `-t` for free-form generation. Edit the **Component – Character**, **Component – World**, and **Component – Story** template cards in Story Cards. In compatible tool output, edit **Visible to AI? (Y/N)** to control whether Toolbox inserts that output as an aside.
+
+Use a cadence flag such as `-s20` to repeat a supported tool command. For example, `:card -s20 -s -t=event a turning point` schedules a Story Card every 20 turns. Edit scheduled entries in the **Tool Schedule** Story Card.
+
+## Simple Calendar commands
+
+Enter calendar commands as **Story** actions.
+
+| Command | Description |
+| --- | --- |
+| `:date`, `:calendar`, `:time` | Show the current date and season. |
+| `:skip night` | Advance to the next morning. |
+| `:skip 5 days`, `:skip 2 weeks`, `:skip 3 months`, `:skip 1 year` | Advance by the requested duration. |
+| `:skip 1 year 2 months 3 days` | Combine units in one skip. |
+| `:yes`, `:no` | Confirm or cancel a pending skip. |
+| `:undo` | Revert the latest skip within three actions. |
+| `:time help`, `/help` | Show calendar-only help. |
+
+Skips of seven days or fewer run immediately by default. Longer skips require confirmation.
+
+## Configuration
+
+Use the **Tool Settings**, **Context Settings**, and **Misc Settings** Story Cards to configure Toolbox. Improved Story Summarization starts enabled. AI Card Management, Prompt Load/Unload Notifications, and Reminder Text start disabled. Edit **Prompt Load Order** to reorder or hide individual Prompt Cards. Turn off AI Dungeon’s native Auto Summarization if you use Toolbox’s Smart Summary.
+
+Edit the **World Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
+
+### Optimized Context
+
+While Optimized Context is on, `:help`, `:list`, `:relationships` and their aliases remain available, along with `:1`–`:4` for existing Ideas. An enabled calendar also supports date and help commands, cancellation with `:no`, and `:undo`.
+
+Toolbox context assembly, model-based tools, schedules, `:skip` and `:yes` resume after Optimized Context is off. Settings, cards, and the calendar state are retained. The script reads `info.useCacheEfficient`; if Input does not receive that field, it uses the last mode until a later hook reports the change.
+
+## Documentation and tests
+
+- [Detailed guide in Russian](Toolbox-Modified-Guide.md)
+- [Verification report](Toolbox-Modified-Verification.md)
+
+Run the tests from the repository root with Node.js. The suite includes reference fixtures from Toolbox v3.34 and Simple Calendar and exercises all three hooks locally.
+
+```sh
+node --test tests/toolbox.test.cjs
+```
+
+## Credits and licenses
+
+Toolbox Modified is based on [Toolbox v3.34](https://github.com/FaraC-scripts/Toolbox/tree/b75a455261b234e4958f1f33999a9a6518aec115) by FaraC. The calendar engine comes from [Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar/tree/0ee8c2dc965a23d238b25c8cbf66c393ead0c125) by wertyqazx (Jubami).
+
+- [Toolbox MIT license](LICENSE)
+- [World Calendar MIT license](LICENSE-World-Calendar.txt)
