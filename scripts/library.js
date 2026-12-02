@@ -40,6 +40,15 @@ const TOOLBOX_LOCAL_TOOLS = {
   Relationships: { symbol: "🌐", commands: ["relationships", "r"] }
 };
 const TOOLBOX_IDEA_CHOICES = ["1", "2", "3", "4"];
+const PROMPT_ORDER_DESCRIPTION = [
+  "> Reorder these lines to set the order of loaded Prompt Cards in the context.",
+  "> Y - Loaded. The AI can unload it.",
+  "> N - Hidden. The AI can load it.",
+  "> L - Locked. It stays loaded.",
+  "> B - Blocked. It stays hidden.",
+  "> Only the player can change L and B. Edit the letter before the card name."
+].join("\n");
+const PROMPT_ORDER_MANAGEMENT_NOTE = " >> The AI can unload Y cards and load N cards. Only the player can change L (Locked) and B (Blocked).";
 
 function matchToolboxInput(input) {
   input = input.trim();
@@ -706,6 +715,7 @@ Smart Context - Cards
 > Enable AI Card Management (Default: ${state.toolbox.defaultSettings["Context"]["AI Card Management"]}): whether the AI can include requests to load or unload certain types of prompt cards (regions, locations, characters, events, etc.) in its outputs.
  >> There is a one-turn delay to context changes. If the AI includes a request to load a prompt card in one of its outputs, that information will only be available to it on the next action.
  >> All changes will be reflected in the Prompt Load Order story card.
+${PROMPT_ORDER_MANAGEMENT_NOTE}
  >> Can significantly reduce context usage by only loading the prompt cards the AI needs at any given moment.
 > Enable Prompt Load/Unload Notifications (Default: ${state.toolbox.defaultSettings["Context"]["Prompt Load/Unload Notifications"]}): Whether messages listing the prompts being loaded and unloaded will be visible to the player.
 
@@ -2547,57 +2557,23 @@ Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " +
 
         const sequence = promptSequenceCard.entry.split("\n");
 
-        toUnload.forEach(x => {
-          x = x.trim();
-          
-          sequence.forEach((s, i) => {
-            const parts = s.split(" - ");
-            let status = parts[0]; 
-            let title = parts.slice(1).join(" - ");
-
-            if (status.length > 2) {
-              title = parts.join(" - ");
-              status = "N";
-            };
-
-            const isActive = status.toLowerCase().startsWith("y");
-
-            if (isActive){
+        const changeStatus = (requests, from, to, changed) => {
+          for (const request of requests) {
+            const topic = request.trim();
+            for (const [index, line] of sequence.entries()) {
+              const { status, title } = parsePromptOrderLine(line);
+              if (status !== from) continue;
               const [name,,,owner] = partsFromTitle(deSymbol(title));
-              if (name === x || owner === x) {
-                unloaded.push(title);
-                sequence[i] = "N - " + title;
+              if (name === topic || owner === topic) {
+                sequence[index] = to + " - " + title;
+                changed.push(title);
               }
             }
-          });
-        });
+          }
+        };
 
-        toLoad.forEach(x => {
-          x = x.trim();
-          sequence.forEach((s, i) => {
-            const parts = s.split(" - ");
-            let status = parts[0]; 
-            let title = parts.slice(1).join(" - ");
-
-            if (status.length > 2) {
-              title = parts.join(" - ");
-              status = "N";
-            };
-
-
-            const isActive = status.toLowerCase().startsWith("y");
-
-            if (!isActive){
-              const [name,,,owner] = partsFromTitle(deSymbol(title));
-
-              if (name === x || owner === x) {
-                loaded.push(title);
-                sequence[i] = "Y - " + title;
-              }
-            }
-          });
-        });
-
+        changeStatus(toUnload, "Y", "N", unloaded);
+        changeStatus(toLoad, "N", "Y", loaded);
         promptSequenceCard.entry = sequence.join("\n");
       }
 
@@ -2626,7 +2602,7 @@ Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " +
       inactiveTopics[t] = [];
     });
 
-    const sequence = getPromptSequence();
+    const statuses = new Map(getPromptOrder().map(({ id, status }) => [id, status]));
 
     const protagonist = getProtagonist()?.toLowerCase();
 
@@ -2640,13 +2616,10 @@ Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " +
 
         if (owner?.toLowerCase() === protagonist) return;
 
-        if (Array.isArray(activeTopics[type.toLowerCase()])) {
-          if (sequence.includes(deSymbol(card.title))) {
-            activeTopics[type.toLowerCase()].push(name);
-          } else {
-            inactiveTopics[type.toLowerCase()].push(name);
-          }
-        }
+        const status = statuses.get(card.id);
+        const category = type.toLowerCase();
+        if (status === "Y") activeTopics[category]?.push(name);
+        if (status === "N") inactiveTopics[category]?.push(name);
       }
     });
     
@@ -2672,6 +2645,7 @@ Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " +
     if (topicList.inactive.length === 0) state.toolbox.noInactiveTurns++;
 
     return `
+## Only request Load for entries in Available Lore Entries and Unload for entries in Loaded Lore Entries. Locked and Blocked cards can only be changed by the player.
 ${topicList.inactive.length > 0  
   ? `# Available Lore Entries
 ${topicList.inactive.join("\n")}
@@ -2691,7 +2665,7 @@ ${topicList.active.join("\n")}
 
 ${(state.toolbox.noInactiveTurns <= 0 && topicList.inactive.length === 0) 
     ? `# Entry Unloading Instructions
-## All available lore entries are currently loaded.
+## There are no hidden lore entries eligible for loading.
 ## You must unload lore entries that are not relevant to the current scene.
 ## To unload lore entries, create comma-separated list at the top of your output. Start the line with "Unload:", followed by the list of entries, e.g., "Unload: Jane Doe, Greenville Department Store"
 ## You may only unload entries from the Loaded Lore Entries list.
@@ -3174,6 +3148,7 @@ Optimized Context is enabled.
 > :list or :l — show available Toolbox tools.
 > :relationships or :r — show connections recorded in story cards.
 > :1, :2, :3, or :4 — select an existing Ideas option.
+> Prompt Load Order accepts Y (Loaded), N (Hidden), L (Locked), and B (Blocked). Only the player can change L and B.
 > Model-based tools and scheduled commands resume when Optimized Context is off.
 ` : `🧰 Toolbox Modified Guide 🧰
 
@@ -3183,6 +3158,7 @@ Optimized Context is enabled.
 
 🧩 Smart Context - Cards
 > AI Card Management lets the AI select which prompt cards are in context after each output by creating Load and Unload statements in its outputs.
+ >> The AI can unload Y cards and load N cards. Only the player can change L (Locked) and B (Blocked).
  >> Only Prompt story cards of specific types are managed by the AI
  >> Managed types: World, Region, Location, Faction, Species, Character, Event, Lore, Quest, Item, Recipe
  >> There is a one-turn delay to information visibility. If the AI requests a card, it will only see that card on its next output, after that request has been processed.
@@ -3248,8 +3224,7 @@ ${Settings.getValue("Context", "Boundary Markers") ? "🟢" : "🔴"} Boundary M
 
 📋️ Prompt Load Order
 > Your Prompt Load Order can be found and edited in your Story Cards, under Settings
-> You can change the order your prompt cards are presented to the AI here
-> You can also hide individual prompt cards here by changing Y/N next to the card name`: ""}
+${PROMPT_ORDER_DESCRIPTION}` : ""}
 `
 
     globalThis.text = `${getBuffer()}${visibleLine}\n${HELP_TEXT}\n${WorldCalendar("help", "", Boolean(localTool))}\n\n`;
@@ -3369,94 +3344,135 @@ ${Settings.getValue("Context", "Boundary Markers") ? "🟢" : "🔴"} Boundary M
     return null;
   }
 
-  function newPromptSequenceCard() {
-    const [ids, titles] = getSequenceFromCards();
-    state.toolbox.promptSequenceCards = ids.map((id, index) => [id, titles[index]]);
+  function parsePromptOrderLine(line) {
+    const trimmed = line.trim();
+    const match = trimmed.match(/^([YNLB])\s+-\s+(.+)$/i);
+    return match ? { status: match[1].toUpperCase(), title: match[2].trim() }
+      : { status: "Y", title: trimmed };
+  }
+
+  function promptCardsById() {
+    return new Map(storyCards.filter(card => isPromptCard(card)).map(card => [card.id, card]));
+  }
+
+  function previousPromptOrder(cards) {
+    return state.toolbox.promptSequenceCards ?? (state.toolbox.promptSequenceIds ?? [])
+      .map(id => [id, cards.get(id)?.title]);
+  }
+
+  function newPromptSequenceCard(cards = promptCardsById()) {
+    const rows = Array.from(cards, ([id, card]) => [id, card.title.trim()]);
+    state.toolbox.promptSequenceCards = rows;
     return newCard(
       "📋️ Prompt Load Order",
       "Settings",
-      titles.map(s => "Y - " + s).join("\n"),
-      `> Prompt Cards with "Y - " in front of their name will be inserted into context in the order shown above.\n> Prompt Cards with "N - " in front of their name will be hidden.\n> You may change the order here, and change Y/N`
+      rows.map(([, title]) => "Y - " + title).join("\n"),
+      PROMPT_ORDER_DESCRIPTION
     );
   }
-  
-  function getSequenceFromCards(){
-      return storyCards
-        .filter(c => isPromptCard(c))
-        .reduce((acc, c) => {
-          acc[0].push(c.id);
-          acc[1].push(`${c.title.trim()}`);
-          return acc;
-        }, [[],[]]);
+
+  function resolvePromptOrder(entry, cards, previous) {
+    const remaining = new Set(cards.keys());
+    const rows = [];
+    for (const line of entry.split("\n")) {
+      const { status, title } = parsePromptOrderLine(line);
+      if (!title) continue;
+      const name = deSymbol(title);
+      // Keep a status attached to the same card when a title is renamed or reused.
+      const id = previous.find(([key, oldTitle]) => remaining.has(key) && deSymbol(oldTitle) === name)?.[0]
+        ?? [...remaining].find(key => deSymbol(cards.get(key).title) === name);
+      if (id == null) continue;
+      remaining.delete(id);
+      rows.push({ id, status });
+    }
+    return rows;
+  }
+
+  function getPromptOrder() {
+    const cards = promptCardsById();
+    const card = getCard("Prompt Load Order", "Settings");
+    if (!card && localTool) return Array.from(cards.keys(), id => ({ id, status: "Y" }));
+    return resolvePromptOrder((card ?? newPromptSequenceCard(cards)).entry, cards, previousPromptOrder(cards));
   }
 
   function getPromptSequence() {
-    let promptSequenceCard = getCard("Prompt Load Order", "Settings");
+    return getPromptOrder().filter(({ status }) => status === "Y" || status === "L").map(({ id }) => id);
+  }
 
-    if (!promptSequenceCard) {
-      if (localTool) return getSequenceFromCards()[1].map(title => deSymbol(title));
-      promptSequenceCard = newPromptSequenceCard();
+  function preservePromptRestrictionOnRetry(oldId, newId) {
+    const { status } = getPromptOrder().find(row => row.id === oldId) ?? {};
+    if (status === "L" || status === "B") {
+      const previous = previousPromptOrder(promptCardsById());
+      state.toolbox.promptSequenceCards = previous.map(([id, title]) => [id === oldId ? newId : id, title]);
     }
-
-    return promptSequenceCard.entry.split("\n").map(l => l.trim()).filter(l => !/^N - /i.test(l)).map(l => deSymbol(l.replace(/^Y - /i, ""))).filter(Boolean);
+    if (state.toolbox.inactivePromptRestrictions) {
+      state.toolbox.inactivePromptRestrictions = state.toolbox.inactivePromptRestrictions
+        .map(([id, value]) => [id === oldId ? newId : id, value]);
+    }
   }
 
   function updatePromptSequenceCard() {
-    const promptSequenceCard = getCard("Prompt Load Order", "Settings");
-    if (!promptSequenceCard) {
-      newPromptSequenceCard();
+    const cards = promptCardsById();
+    const contextSettings = getCard("Context Settings", "Settings");
+    const settingsAnchor = " >> All changes will be reflected in the Prompt Load Order story card.";
+    if (contextSettings?.description?.includes(settingsAnchor)
+        && !contextSettings.description.includes(PROMPT_ORDER_MANAGEMENT_NOTE)) {
+      contextSettings.description = contextSettings.description.replace(settingsAnchor, settingsAnchor + "\n" + PROMPT_ORDER_MANAGEMENT_NOTE);
+    }
+    const orderCard = getCard("Prompt Load Order", "Settings");
+    if (!orderCard) {
+      newPromptSequenceCard(cards);
       return;
-    };
-    const [ids, titles] = getSequenceFromCards();
-    const current = new Map(ids.map((id, index) => [id, titles[index]]));
-    const previous = state.toolbox.promptSequenceCards || (state.toolbox.promptSequenceIds || [])
-      .map(id => [id, current.get(id)]);
+    }
+
+    if (!orderCard.description?.includes(PROMPT_ORDER_DESCRIPTION)) {
+      const oldGuide = '> Prompt Cards with "Y - " in front of their name will be inserted into context in the order shown above.\n> Prompt Cards with "N - " in front of their name will be hidden.\n> You may change the order here, and change Y/N';
+      const notes = (orderCard.description ?? "").replace(oldGuide, "").trim();
+      orderCard.description = notes ? PROMPT_ORDER_DESCRIPTION + "\n\n" + notes : PROMPT_ORDER_DESCRIPTION;
+    }
+
+    const allCards = new Map(storyCards.map(card => [card.id, card]));
+    const previous = previousPromptOrder(cards);
     const known = new Set(previous.map(([id]) => id));
-    const listed = new Set();
-    const lines = [];
-
-    for (const line of promptSequenceCard.entry.split("\n").map(l => l.trim()).filter(Boolean)) {
-      const title = deSymbol(line.replace(/^[YN] - /i, ""));
-      const id = ids.find((key, index) => !listed.has(key) && deSymbol(titles[index]) === title)
-        ?? previous.find(([key, oldTitle]) => current.has(key) && !listed.has(key) && deSymbol(oldTitle) === title)?.[0];
-      if (id == null) continue;
-      listed.add(id);
-      lines.push(`${/^N - /i.test(line) ? "N" : "Y"} - ${current.get(id)}`);
+    // Preserve manual restrictions while the same card is temporarily a different type.
+    const dormant = new Map(state.toolbox.inactivePromptRestrictions ?? []);
+    const matchedCards = new Map(cards);
+    for (const [id] of previous) {
+      if (!cards.has(id) && allCards.has(id)) matchedCards.set(id, allCards.get(id));
+    }
+    const listed = new Map();
+    for (const { id, status } of resolvePromptOrder(orderCard.entry, matchedCards, previous)) {
+      if (cards.has(id)) listed.set(id, status);
+      else if (status === "L" || status === "B") dormant.set(id, status);
     }
 
-    for (const [id, title] of current) {
-      if (!listed.has(id) && !known.has(id)) lines.push("Y - " + title);
+    for (const [id, status] of dormant) {
+      if (cards.has(id) && !listed.has(id)) listed.set(id, status);
+      if (cards.has(id) || !allCards.has(id)) dormant.delete(id);
     }
-    promptSequenceCard.entry = lines.join("\n");
-    state.toolbox.promptSequenceCards = [...current];
+    if (dormant.size) state.toolbox.inactivePromptRestrictions = [...dormant];
+    else delete state.toolbox.inactivePromptRestrictions;
+
+    for (const id of cards.keys()) {
+      if (!listed.has(id) && !known.has(id)) listed.set(id, "Y");
+    }
+    orderCard.entry = Array.from(listed, ([id, status]) => status + " - " + cards.get(id).title.trim()).join("\n");
+    // Keep the row order when identical titles need to be matched on the next hook.
+    const orderedIds = new Set([...listed.keys(), ...cards.keys()]);
+    state.toolbox.promptSequenceCards = Array.from(orderedIds, id => [id, cards.get(id).title.trim()]);
     delete state.toolbox.promptSequenceIds;
   }
 
   function isPromptCardsInSequence(sequence) {
-    let i = 0;
-    for (const card of storyCards) {
-      if (isPromptCard(card) && sequence.includes(deSymbol(card.title))) {
-        if (i >= sequence.length) return false;
-        if (deSymbol(card.title) !== sequence[i]) return false;
-        i++;
-      };
-    };
-
-    return i === sequence.length;
-  };
+    const visible = new Set(sequence);
+    const current = storyCards.filter(card => visible.has(card.id));
+    return current.length === sequence.length && current.every((card, index) => card.id === sequence[index]);
+  }
 
   function sequencePromptCards(sequence) {
-    const newCards = storyCards.filter(c => !isPromptCard(c) || !sequence.some(s => deSymbol(c.title) === s));
-    const visited = [];
-    sequence.forEach(s => {
-      const idx = storyCards.findIndex((c,i) => isPromptCard(c) && deSymbol(c.title) === s && !visited[i]);
-
-      if (idx >= 0){
-        newCards.push(storyCards[idx]);
-        visited[idx] = true;
-      };
-    });
-    storyCards = newCards;
+    const visible = new Set(sequence);
+    const cards = promptCardsById();
+    storyCards = storyCards.filter(card => !visible.has(card.id)).concat(sequence.map(id => cards.get(id)));
     updatePromptSequenceCard();
   }
 
@@ -4031,6 +4047,7 @@ ${fields.join("\n")}`;
       : previous.outputIndex === totalActionCount();
     if (sameOutput && previous.request === command.request
         && (previous.flags === flags || previous.flags === undefined)) {
+      preservePromptRestrictionOnRetry(previous.id, card.id);
       removeCard(null, null, previous.id);
     }
 
@@ -4382,16 +4399,17 @@ ${text}`;
   }
 
   function estimatePromptSize(){
-    const sequence = getPromptSequence();
-    return storyCards.filter(c => isPromptCard(c) && sequence.includes(deSymbol(c.title))).reduce((acc, c) => acc + c.title.length + c.entry.length, 0);
+    const visible = new Set(getPromptSequence());
+    return storyCards.filter(c => visible.has(c.id)).reduce((acc, c) => acc + c.title.length + c.entry.length, 0);
   }
 
   function assembleFloatingPrompt(sequence = getPromptSequence()) {
     const includePersonfication = Settings.getValue("Context", "Advanced Personification");
     const hideOpening = Settings.getValue("Hidden", "Dynamic Opening");
+    const visible = new Set(sequence);
     return `# Prompt Components
 ${storyCards
-    .filter(c => !isCardHidden(c) && isPromptCard(c) && sequence.includes(deSymbol(c.title)))
+    .filter(c => visible.has(c.id) && !isCardHidden(c))
     .map(c => {
       let added = "";
       if (c.type.toLowerCase().includes(" - character") && c.title.toLowerCase().includes(" - character")) {

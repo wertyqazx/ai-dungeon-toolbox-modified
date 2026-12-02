@@ -71,9 +71,22 @@ Skips of seven days or fewer run immediately by default. Longer skips require co
 
 ## Configuration
 
-Use the **Tool Settings**, **Context Settings**, and **Misc Settings** Story Cards to configure Toolbox. Improved Story Summarization starts enabled. AI Card Management, Prompt Load/Unload Notifications, and Reminder Text start disabled. Edit **Prompt Load Order** to reorder or hide individual Prompt Cards. Turn off AI Dungeon’s native Auto Summarization if you use Toolbox’s Smart Summary.
+Use the **Tool Settings**, **Context Settings**, and **Misc Settings** Story Cards to configure Toolbox. Improved Story Summarization starts enabled. AI Card Management, Prompt Load/Unload Notifications, and Reminder Text start disabled. Turn off AI Dungeon’s native Auto Summarization if you use Toolbox’s Smart Summary.
 
 Edit the **World Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
+
+### Prompt Load Order
+
+In **Story Cards → Prompt Load Order**, edit the letter before a card’s name or move the entire line to change its position.
+
+| Status | Prompt Card visibility | AI Card Management |
+| --- | --- | --- |
+| `Y` | Loaded | May unload it. |
+| `N` | Hidden | May load it. |
+| `L` (Locked) | Loaded | Only the player can change it. |
+| `B` (Blocked) | Hidden | Only the player can change it. |
+
+Locked and blocked cards keep their statuses when Toolbox refreshes the order or a card is renamed. New Prompt Cards start at `Y`. The status controls the Prompt Cards layer of Toolbox’s context, including when AI Card Management is off.
 
 ### Optimized Context
 

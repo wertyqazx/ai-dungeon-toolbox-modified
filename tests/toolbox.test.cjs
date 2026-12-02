@@ -601,6 +601,117 @@ test('Smart Context loads and unloads with notifications disabled', () => {
   assert.match(g.context(), /OLD_GREEN_LAMP/);
 });
 
+test('Prompt Load Order exposes only Y and N to AI Card Management', () => {
+  const g = makeGame().init();
+  for (const [name, marker] of Object.entries({
+    Docks: 'SHOW_Y', Market: 'HIDE_N', Tower: 'SHOW_L', Vault: 'HIDE_B'
+  })) {
+    g.add({ title: name + ' - Location', type: 'Prompt - World', entry: '> Marker: ' + marker });
+  }
+  g.context();
+  g.name('📋️ Prompt Load Order').entry = 'L - Tower - Location\nB - Vault - Location\nY - Docks - Location\nN - Market - Location';
+  g.set('Context', 'Enable AI Card Management', 'true');
+  g.set('Context', 'Enable Prompt Load/Unload Notifications', 'true');
+
+  const before = g.context();
+  assert.match(before, /SHOW_L[\s\S]*SHOW_Y/);
+  assert.doesNotMatch(before, /HIDE_N|HIDE_B/);
+  assert.match(before, /# Available Lore Entries\nMarket\n\n/);
+  assert.match(before, /# Loaded Lore Entries\nDocks\n\n/);
+  assert.match(before, /Locked and Blocked cards can only be changed by the player/);
+
+  const result = g.output('The bell rings.\n\nLoad: Vault, Market\nUnload: Tower, Docks');
+  assert.match(result, /📥 Prompts Loaded: Market - Location/);
+  assert.match(result, /📤 Prompts Unloaded: Docks - Location/);
+  assert.doesNotMatch(result, /Vault|Tower|^Load:|^Unload:/m);
+  assert.equal(g.name('📋️ Prompt Load Order').entry, 'L - Tower - Location\nB - Vault - Location\nN - Docks - Location\nY - Market - Location');
+  const after = g.context();
+  assert.match(after, /SHOW_L[\s\S]*HIDE_N/);
+  assert.doesNotMatch(after, /SHOW_Y|HIDE_B/);
+});
+
+test('AI owner-based requests and retries preserve locked and blocked cards', () => {
+  const g = makeGame().init();
+  for (const type of ['Location', 'Character', 'Faction', 'World']) {
+    g.add({ title: 'Notes - Mara\'s ' + type, type: 'Prompt - World', entry: '> Fact: ' + type });
+  }
+  g.context();
+  g.name('📋️ Prompt Load Order').entry =
+    "L - Notes - Mara's Location\nB - Notes - Mara's Character\nY - Notes - Mara's Faction\nN - Notes - Mara's World";
+  g.set('Context', 'Enable AI Card Management', 'true');
+  g.context();
+  g.output('Mara listens.\n\nUnload: Mara');
+  assert.match(g.name('📋️ Prompt Load Order').entry, /N - Notes - Mara's Faction/);
+  g.retry('Mara listens again.\n\nLoad: Mara');
+  assert.equal(g.name('📋️ Prompt Load Order').entry,
+    "L - Notes - Mara's Location\nB - Notes - Mara's Character\nY - Notes - Mara's Faction\nY - Notes - Mara's World");
+});
+
+test('manual Prompt Load Order restrictions work with AI Card Management off and update existing help', () => {
+  const g = makeGame().init();
+  g.add({ title: 'Garden - Location', type: 'Prompt - World', entry: '> Marker: GARDEN_LORE' });
+  g.add({ title: 'Crypt - Location', type: 'Prompt - World', entry: '> Marker: CRYPT_LORE' });
+  g.context();
+  g.name('📋️ Prompt Load Order').entry = '  b - Crypt - Location\n  l - Garden - Location';
+  g.name('📋️ Prompt Load Order').description = 'Personal note.';
+  g.settings('Context').description = g.settings('Context').description.replace(/^.*Only the player can change L .*$\n/m, '');
+
+  const context = g.context();
+  assert.match(context, /GARDEN_LORE/);
+  assert.doesNotMatch(context, /CRYPT_LORE|# Loaded Lore Entries/);
+  const order = g.name('📋️ Prompt Load Order');
+  assert.equal(order.entry, 'B - Crypt - Location\nL - Garden - Location');
+  assert.match(order.description, /L - Locked[\s\S]*B - Blocked[\s\S]*Personal note\./);
+  assert.match(g.settings('Context').description, /Only the player can change L \(Locked\) and B \(Blocked\)/);
+  assert.match(g.turn(':help', 'Ignored.')[2], /L - Locked[\s\S]*B - Blocked/);
+
+  g.name('📋️ Prompt Load Order').entry = 'L - Crypt - Location\nB - Garden - Location';
+  assert.match(g.context(), /CRYPT_LORE/);
+  assert.doesNotMatch(g.context(), /GARDEN_LORE/);
+});
+
+test('Prompt Load Order preserves restrictions through title reuse, identical titles and type changes', () => {
+  const g = makeGame().init();
+  g.add({ title: 'Inn - Location', type: 'Prompt - World', entry: '> Marker: PROTECTED_INN' });
+  g.add({ title: 'Port - Location', type: 'Prompt - World', entry: '> Marker: PROTECTED_PORT' });
+  g.context();
+  g.name('📋️ Prompt Load Order').entry = 'B - Inn - Location\nL - Port - Location';
+  g.context();
+  g.name('Inn - Location').title = 'Quiet Inn - Location';
+  g.name('Port - Location').title = 'Old Port - Location';
+  g.add({ title: 'Inn - Location', type: 'Prompt - World', entry: '> Marker: NEW_INN' });
+  const renamed = g.context();
+  assert.doesNotMatch(renamed, /PROTECTED_INN/);
+  assert.match(renamed, /PROTECTED_PORT[\s\S]*NEW_INN/);
+  assert.equal(g.name('📋️ Prompt Load Order').entry, 'B - Quiet Inn - Location\nL - Old Port - Location\nY - Inn - Location');
+
+  g.add({ title: 'Quiet Inn - Location', type: 'Prompt - World', entry: '> Marker: DUPLICATE_IS_VISIBLE' });
+  g.name('📋️ Prompt Load Order').entry = 'L - Old Port - Location\nB - Quiet Inn - Location\nY - Inn - Location';
+  assert.match(g.context(), /DUPLICATE_IS_VISIBLE/);
+  assert.doesNotMatch(g.context(), /PROTECTED_INN/);
+
+  const tracked = g.cards.find(c => c.entry.includes('PROTECTED_INN'));
+  tracked.type = 'Location';
+  g.context();
+  g.cards.find(c => c.id === tracked.id).type = 'Prompt - World';
+  assert.doesNotMatch(g.context(), /PROTECTED_INN/);
+  assert.match(g.context(), /DUPLICATE_IS_VISIBLE/);
+  assert.match(g.name('📋️ Prompt Load Order').entry, /B - Quiet Inn - Location/);
+});
+
+test('Retry of a generated Prompt Card keeps its manually assigned restriction', () => {
+  const g = makeGame().init();
+  g.turn(':card -p -t=character Mara', modelCard);
+  const oldCard = g.cards.find(c => c.title.includes('Mara') && c.type === 'Prompt - Character');
+  assert(oldCard);
+  const order = g.name('📋️ Prompt Load Order');
+  order.entry = order.entry.replace(/^Y - .*Mara.*$/m, 'B - ' + oldCard.title);
+  g.retry(modelCard.replaceAll('Mara', 'Mira'));
+  assert(!g.cards.some(c => c.id === oldCard.id));
+  assert.match(g.name('📋️ Prompt Load Order').entry, /^B - .*Mira/m);
+  assert.doesNotMatch(g.context(), /Mira - Character/);
+});
+
 test('Smart Summary includes the first story line and uses persisted summary metadata', () => {
   const history = Array.from({length: 36}, (_, i) => ({type: i ? 'continue' : 'start',
     text: `Line${i}: ${'The ship crossed the harbor carrying supplies. '.repeat(5)}\n`}));
