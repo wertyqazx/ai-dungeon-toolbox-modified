@@ -48,6 +48,7 @@ Enter Toolbox commands as **Do** or **Say** actions. Start a command with a colo
 | `:speed` | `:z` | Set the story’s pacing multiplier or reset it. |
 | `:help` | `:h` | Show help for Toolbox and Simple Calendar. |
 | `:list` | `:l` | List available Toolbox commands. |
+| `:summary repair` | — | Check and repair saved Smart Summary boundaries in Input. |
 
 Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a template with `-t`, for example `:card -s -t=character Mara` or `:card -s -t="Trade Route" Amber Road`. Omit `-t` for free-form generation. Edit the **Component – Character**, **Component – World**, and **Component – Story** template cards in Story Cards. In compatible tool output, edit **Visible to AI? (Y/N)** to control whether Toolbox inserts that output as an aside.
 
@@ -76,6 +77,12 @@ Skips of seven days or fewer run immediately by default. Longer skips require co
 ## Configuration
 
 Use the **Tool Settings**, **Context Settings**, and **Misc Settings** Story Cards to configure Toolbox. Improved Story Summarization starts enabled. AI Card Management, Prompt Load/Unload Notifications, and Reminder Text start disabled. Turn off AI Dungeon’s native Auto Summarization if you use Toolbox’s Smart Summary.
+
+### Smart Summary repair
+
+Toolbox checks the saved boundaries before starting or saving a summary. It repairs shifts it can verify from the source text, its fingerprint, and neighboring boundaries. If a boundary is ambiguous or the covered text changed, Toolbox pauses compression and leaves narration available.
+
+Enter `:summary repair` as a **Do** or **Say** action. The command reports repaired, archived, partially verified, and unresolved ranges through the adventure message and the script log. It updates card descriptions only. Input stops before generation, so AI Dungeon may also show its generic script-stop message. Older cards gain a fingerprint when both ends of their source can be located. If only the ending can be located, Toolbox records it and reports the limited evidence. [AI Dungeon Scripting API](https://help.aidungeon.com/faq/how-do-i-write-scripts-and-use-scripting)
 
 Edit the **World Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
 

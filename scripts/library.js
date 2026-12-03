@@ -1579,7 +1579,8 @@ ${trimEntry(entry)[0]}
       return `🧰 Toolbox Modified Tools 🧰
 ${note}
 
-${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - ${t.shortText}${t.requestLine ?`\n    Request: ${t.requestLine}` :""}`).join("\n")}`
+${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - ${t.shortText}${t.requestLine ?`\n    Request: ${t.requestLine}` :""}`).join("\n")}
+📝 Summary Repair - :summary repair - Check and repair saved summary boundaries.`
     }
 
     static get(name) {
@@ -1821,7 +1822,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
   }
 
   if (localTool) {
-    ({ Help: setHelp, List: setList, Relationships: setRelationships })[localTool]();
+    ({ Help: setHelp, List: setList, Relationships: setRelationships, "Summary Repair": repairSummaryBoundaries })[localTool]();
     return globalThis.text;
   }
 
@@ -2027,10 +2028,10 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     const perspectiveRule = narrates && protagonistName ? `The story is told from ${protagonistName}'s perspective.` : "";
     const prompt = command?.prompt(selection);
     const summaries = getSummaryCards();
-    const lastCompressedLineIndex = compressionEnabled 
-      ? getLastCompressedLineIndex(lines, positions, summaries.at(-1))
-      : -1;
-    const firstUncompressed = lastCompressedLineIndex + 1;
+    const evidence = compressionEnabled && !freshScene ? summaryHistory(lines, positions) : null;
+    const summaryAudit = evidence ? auditSummaryRanges(summaries, evidence) : null;
+    if (summaryAudit) warnSummaryBoundaries(summaryAudit.issues);
+    const firstUncompressed = summaryAudit && !summaryAudit.issues.length ? summaryAudit.endingIndex + 1 : 0;
     const breakPoint = Math.max(firstUncompressed, getBreakPoint(lines, lines.length));
     const imperativeIndex = Math.max(breakPoint, getParagraphIndex(lines, -2));
       
@@ -2138,12 +2139,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     state.toolbox.hideCards = false;
 
     let compressionPrompt;
-    if (compressionEnabled && margin <= 0 && !command && !calendarAction && history.at(-1)?.type === "continue") {
+    if (summaryAudit && !summaryAudit.issues.length && margin <= 0 && !command && !calendarAction && history.at(-1)?.type === "continue") {
       const minCompressionSize = getCompressionSize() * 0.66;
       const compressible = lines.slice(firstUncompressed, breakPoint);
       let size = compressible.reduce((sum, line) => sum + line.length, 0);
       if (size > minCompressionSize) {
-        compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, positions, summaries);
+        compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, evidence, summaryAudit, summaries);
       } else {
         const uncompressed = summaries.filter(card => !isCompressedSummary(card));
         if (Settings.getValue("Context", "Summary Summarization")
@@ -2156,7 +2157,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
             size += lines[point].length;
           }
           if (size > minCompressionSize || continueCount() - 5 >= (state.toolbox.lastForcedCompression ?? -5)) {
-            compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, positions, summaries);
+            compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, evidence, summaryAudit, summaries);
             if (compressionPrompt) state.toolbox.lastForcedCompression = continueCount();
           }
         }
@@ -2278,40 +2279,276 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     return lines.join("\n").replace(/\n{3,}/g, "\n\n");
   }
 
-  function getLastCompressedLineIndex(lines, positions, card) {
-    const endLine = card?.description?.split("\n").find(line => line.startsWith("Ending Line: "))
-      ?.slice("Ending Line: ".length).trimEnd();
-    if (!endLine) return -1;
+  function summaryHistory(lines, positions) {
+    const records = [];
+    for (const [index, line] of lines.entries()) {
+      const [action, sourceLine] = positions[index];
+      const text = line.trimEnd();
+      if (sourceLine === null || !text || text.trimStart().startsWith("[Scene instructions:")) continue;
+      records.push({ text, point: [action, sourceLine], index });
+    }
+    const byText = new Map();
+    for (const [index, record] of records.entries()) {
+      if (!byText.has(record.text)) byText.set(record.text, []);
+      byText.get(record.text).push(index);
+    }
+    return { records, byText, firstAction: Math.max(0, totalActionCount() - history.length), actionCount: totalActionCount() };
+  }
 
-    const endingPosition = getSummaryEndingPosition(card);
-    if (endingPosition) {
-      // A sliding history window changes relative line indices. A repeated line may appear on a later turn.
-      const [action, offset] = endingPosition;
-      const exact = positions.findIndex(([turn, line], i) =>
-        turn === action && line === offset && lines[i].trimEnd() === endLine);
-      if (exact >= 0) return exact;
-      const sameAction = positions.flatMap(([turn], i) => turn === action && lines[i].trimEnd() === endLine ? [i] : []);
-      return sameAction.length === 1 ? sameAction[0] : -1;
+  function summaryPoint(description, label) {
+    const match = description.match(new RegExp("^" + label + ": (\\d+), Line: (\\d+)$", "m"));
+    return match ? [Number(match[1]), Number(match[2])] : null;
+  }
+
+  function summaryNote(description, label) {
+    return description.split("\n").find(line => line.startsWith(label + ": "))?.slice(label.length + 2).trimEnd() || "";
+  }
+
+  function readSummaryRanges(card) {
+    const description = card.description || "";
+    const encoded = summaryNote(description, "Summary Ranges v1");
+    if (encoded) {
+      try {
+        const ranges = JSON.parse(encoded);
+        const point = value => Array.isArray(value) && value.length === 2
+          && value.every(number => Number.isSafeInteger(number) && number >= 0);
+        const lines = value => Array.isArray(value) && value.every(line => typeof line === "string");
+        if (Array.isArray(ranges) && ranges.length && ranges.every(range => range
+            && point(range.end) && (range.start === null || point(range.start))
+            && lines(range.head) && lines(range.tail) && range.tail.length
+            && lines(range.before) && lines(range.after)
+            && (range.checkpoints === undefined || (Array.isArray(range.checkpoints)
+              && range.checkpoints.every(entry => Array.isArray(entry) && Number.isSafeInteger(entry[0])
+                && entry[0] > 0 && /^[0-9a-f]{16}$/.test(entry[1]))))
+            && (range.hash === null || (/^[0-9a-f]{16}$/.test(range.hash) && point(range.start)
+              && Number.isSafeInteger(range.length) && range.length > 0
+              && range.head.length && range.tail.length <= range.length
+              && compareSummaryPoints(range.start, range.end) <= 0)))) return ranges;
+      } catch { /* Leave invalid saved metadata alone. */ }
+      return null;
+    }
+    return [{
+      start: summaryPoint(description, "Starting Action"),
+      end: summaryPoint(description, "Ending Action"),
+      length: null,
+      hash: null,
+      head: [summaryNote(description, "Starting Line")].filter(Boolean),
+      tail: [summaryNote(description, "Ending Line")].filter(Boolean),
+      before: [], after: []
+    }];
+  }
+
+  function compareSummaryPoints(a, b) {
+    return a[0] - b[0] || a[1] - b[1];
+  }
+
+  function summaryFingerprint(records, start, end, seed, checkpoints) {
+    // Two independent 32-bit accumulators keep this cheap in the scripting sandbox.
+    let first = seed ? parseInt(seed.slice(0, 8), 16) : 0x811c9dc5;
+    let second = seed ? parseInt(seed.slice(8), 16) : 0x9e3779b9;
+    const encode = () => (first >>> 0).toString(16).padStart(8, "0") + (second >>> 0).toString(16).padStart(8, "0");
+    for (let i = start; i <= end; i++) {
+      if (checkpoints && (i === start || records[i - 1].point[0] !== records[i].point[0])) {
+        checkpoints.push([end - i + 1, encode()]);
+      }
+      const line = records[i].text + "\n";
+      for (let j = 0; j < line.length; j++) {
+        const code = line.charCodeAt(j);
+        first = Math.imul(first ^ code, 0x01000193);
+        second = Math.imul(second ^ code, 0x85ebca6b);
+      }
+    }
+    return encode();
+  }
+
+  function captureSummaryRange(records, start, end) {
+    const textAt = (from, to) => records.slice(from, to).map(record => record.text);
+    const checkpoints = [];
+    const hash = summaryFingerprint(records, start, end, null, checkpoints);
+    return {
+      start: records[start].point,
+      end: records[end].point,
+      length: end - start + 1,
+      hash,
+      checkpoints: checkpoints.slice(-64),
+      head: textAt(start, Math.min(end + 1, start + 3)),
+      tail: textAt(Math.max(start, end - 2), end + 1),
+      before: textAt(Math.max(0, start - 2), start),
+      after: textAt(end + 1, end + 3)
+    };
+  }
+
+  function locateSummaryRange(range, evidence) {
+    const { records, byText, firstAction, actionCount } = evidence;
+    const ending = range.tail.at(-1);
+    if (!ending) return { options: [], issue: "missing Ending Line" };
+    const outside = range.end && range.end[0] < firstAction;
+    const archived = { range, index: -1, coverage: "archived" };
+    if (outside && !range.hash) return { options: [archived] };
+    const endings = byText.get(ending) || [];
+    const starts = byText.get(range.head[0]) || [];
+    const options = [];
+    for (const end of endings) {
+      const point = records[end].point;
+      if (range.hash) {
+        const start = end - range.length + 1;
+        if (!range.tail.slice(-Math.min(end + 1, range.tail.length)).every((line, i, tail) =>
+          records[end - tail.length + i + 1].text === line)) continue;
+        if (start >= 0 && range.head.every((line, i) => records[start + i]?.text === line)
+            && summaryFingerprint(records, start, end) === range.hash) {
+          const adjacentMatches = range.before.filter((line, i) => records[start - range.before.length + i]?.text === line).length
+            + range.after.filter((line, i) => records[end + i + 1]?.text === line).length;
+          options.push({ range: { ...range, start: records[start].point, end: point },
+            index: records[end].index, coverage: "verified", adjacentMatches });
+        } else if (start < 0 && range.start[0] < firstAction) {
+          const seed = range.checkpoints?.find(([suffix]) => suffix === end + 1)?.[1];
+          if (seed && summaryFingerprint(records, 0, end, seed) === range.hash) {
+            const adjacentMatches = range.after.filter((line, i) => records[end + i + 1]?.text === line).length;
+            options.push({ range: { ...range, end: point }, index: records[end].index, coverage: "partial", adjacentMatches });
+          }
+        }
+      } else {
+        const eligible = starts.filter(start => start <= end);
+        const index = records[end].index;
+        if (eligible.length) {
+          for (const start of eligible) {
+            options.push({ range: { ...range, start: records[start].point, end: point },
+              index, coverage: "verified", source: [start, end] });
+            if (options.length > 128) return { options: [], issue: "too many matching legacy boundaries" };
+          }
+        } else {
+          options.push({ range: { ...range, start: range.start?.[0] < firstAction ? range.start : null, end: point },
+            index, coverage: "ending only" });
+        }
+      }
+    }
+    if (outside) {
+      if (!options.length) return { options: [archived] };
+      const corroborated = options.filter(option => option.adjacentMatches > 0);
+      if (!corroborated.length) return { options: [], issue: "an archived source also matches visible history without matching neighbors" };
+      return { options: corroborated };
+    }
+    const issue = range.end && range.end[0] >= actionCount ? "saved ending is beyond the available actions (Undo or deletion)"
+      : range.hash ? "the summarized source changed or was deleted"
+      : "the legacy ending cannot be located in the available history";
+    return { options, issue };
+  }
+
+  function writeSummaryRanges(card, ranges, index, startIndex = -1) {
+    const description = card.description || "";
+    const first = ranges[0];
+    const last = ranges.at(-1);
+    const point = (label, value) => value ? label + ": " + value[0] + ", Line: " + value[1] : "";
+    const keep = description.split("\n").filter(line =>
+      !/^(?:Starting Action|Starting Index|Ending Action|Ending Index|Summary Ranges v1):/.test(line));
+    for (const [label, text] of [["Starting Line", first.head[0]], ["Ending Line", last.tail.at(-1)]]) {
+      if (!text) continue;
+      const oldLine = keep.findIndex(line => line.startsWith(label + ":"));
+      const note = label + ": " + text;
+      if (oldLine < 0) keep.push(note);
+      else keep[oldLine] = note;
+    }
+    const notes = [keep.join("\n").trimEnd(), startIndex >= 0 ? "Starting Index: " + startIndex : "", point("Starting Action", first.start),
+      index >= 0 ? "Ending Index: " + index : "", point("Ending Action", last.end),
+      "Summary Ranges v1: " + JSON.stringify(ranges)].filter(Boolean).join("\n");
+    if (notes === description) return false;
+    card.description = notes;
+    return true;
+  }
+
+  function auditSummaryRanges(cards, evidence) {
+    const rows = [];
+    const unnumbered = storyCards.filter(card => isStorySummaryCard(card) && !(getPartNumberFromCard(card) > 0));
+    const issues = unnumbered.map(card => card.title + ": missing a valid Part number");
+    const byCard = new Map();
+    const counts = { repaired: 0, archived: 0, partial: 0 };
+    for (const card of cards) {
+      const ranges = readSummaryRanges(card);
+      if (!ranges) {
+        issues.push(card.title + ": invalid range metadata");
+        continue;
+      }
+      const cardRows = ranges.map(range => ({ card, ...locateSummaryRange(range, evidence) }));
+      byCard.set(card.id, cardRows);
+      rows.push(...cardRows);
     }
 
-    const endingIndex = getSummaryEndingIndex(card);
-    if (lines[endingIndex]?.trimEnd() === endLine) return endingIndex;
-    return lines.findIndex(line => line.trimEnd() === endLine);
+    // Resolve repeated text using verified neighboring summaries, then adjacent source lines.
+    let changed;
+    do {
+      changed = false;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.options.length < 2) continue;
+        const previous = rows[i - 1]?.options;
+        const next = rows[i + 1]?.options;
+        const options = row.options.filter(({ range }) =>
+          (previous?.length !== 1 || compareSummaryPoints(previous[0].range.end, range.start ?? range.end) < 0)
+          && (next?.length !== 1 || compareSummaryPoints(range.end, next[0].range.start ?? next[0].range.end) < 0));
+        const score = Math.max(0, ...options.map(option => option.adjacentMatches || 0));
+        const best = score ? options.filter(option => option.adjacentMatches === score) : options;
+        if (best.length !== row.options.length) {
+          changed = true;
+          row.options = best;
+          if (!options.length) row.issue = "range overlaps a neighboring summary";
+        }
+      }
+    } while (changed);
+
+    const unsafeCards = new Set();
+    let previous;
+    for (const row of rows) {
+      if (row.options.length !== 1) {
+        issues.push(row.card.title + ": " + (row.options.length ? "more than one matching boundary" : row.issue));
+        unsafeCards.add(row.card.id);
+        continue;
+      }
+      const current = row.options[0].range;
+      if (previous && compareSummaryPoints(previous.options[0].range.end, current.start ?? current.end) >= 0) {
+        issues.push(row.card.title + ": range overlaps or precedes " + previous.card.title);
+        unsafeCards.add(row.card.id);
+        unsafeCards.add(previous.card.id);
+      }
+      previous = row;
+    }
+
+    const verified = new Map();
+    let endingIndex = -1;
+    let end = null;
+    for (const card of cards) {
+      const cardRows = byCard.get(card.id);
+      if (!cardRows || unsafeCards.has(card.id)) continue;
+      const selected = cardRows.map(row => row.options[0]);
+      const ranges = selected.map(option => option.source ? captureSummaryRange(evidence.records, ...option.source) : option.range);
+      const last = selected.at(-1);
+      if (selected.every(option => option.coverage === "archived")) counts.archived++;
+      else if (selected.some(option => option.coverage !== "verified")) counts.partial++;
+      const start = ranges[0].start;
+      const startIndex = start ? evidence.records.find(record => compareSummaryPoints(record.point, start) === 0)?.index ?? -1 : -1;
+      if (writeSummaryRanges(card, ranges, last.index, startIndex)) counts.repaired++;
+      verified.set(card.id, ranges);
+      endingIndex = last.index;
+      end = last.range.end;
+    }
+    return { issues, counts, endingIndex, end, verified, checked: cards.length + unnumbered.length };
   }
 
-  function getSummaryEndingPosition(card) {
-    const match = card?.description?.match(/^Ending Action: (\d+), Line: (\d+)$/m);
-    return match && [Number(match[1]), Number(match[2])];
+  function repairSummaryBoundaries() {
+    const cards = getSummaryCards();
+    const positions = [];
+    const lines = getFilteredLinesFromHistory(false, positions);
+    const { issues, counts, checked } = auditSummaryRanges(cards, summaryHistory(lines, positions));
+    const result = "Smart Summary repair: " + checked + " checked, " + counts.repaired + " updated, "
+      + counts.archived + " outside the history window, " + counts.partial + " with partial source evidence.";
+    const report = result + (issues.length ? "\nNew summaries paused:\n" + issues.join("\n") : "\nNo unresolved boundaries.");
+    state.message = report;
+    if (typeof log === "function") log(report);
   }
 
-  function formatSummaryEnding(index, position) {
-    const lineIndex = Number.isInteger(index) ? "\nEnding Index: " + index : "";
-    return lineIndex + (position ? "\nEnding Action: " + position[0] + ", Line: " + position[1] : "");
-  }
-
-  function getSummaryEndingIndex(card) {
-    const stored = card?.description?.match(/^Ending Index: (\d+)$/m)?.[1];
-    return stored === undefined ? card?.endingIndex : Number(stored);
+  function warnSummaryBoundaries(issues) {
+    const warning = issues.length ? "Smart Summary paused. Run :summary repair. " + issues[0] : "";
+    if (warning && state.toolbox.summaryBoundaryWarning !== warning) state.message = warning;
+    state.toolbox.summaryBoundaryWarning = warning;
   }
 
   function getPartNumberFromCard(card) {
@@ -2322,9 +2559,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     return /compressed/i.test(card.title);
   }
 
+  function isStorySummaryCard(card) {
+    return card.type.trim().toLowerCase() === "story summary" && Boolean(card.entry.trim());
+  }
+
   function getSummaryCards() {
-    return storyCards.filter(card => card.type.trim().toLowerCase() === "story summary"
-      && getPartNumberFromCard(card) > 0 && card.entry.trim())
+    return storyCards.filter(card => isStorySummaryCard(card) && getPartNumberFromCard(card) > 0)
       .sort((a, b) => getPartNumberFromCard(a) - getPartNumberFromCard(b));
   }
 
@@ -2368,7 +2608,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     return Math.max(0, Math.min(Tool.OUTPUT_SIZE*1.33*4.95*compressionRatio, state.toolbox.maxChars - 750));
   }
 
-  function getCompressionPrompt(startingIndex, compressibleContext, positions, summaries) {
+  function getCompressionPrompt(startingIndex, compressibleContext, evidence, audit, summaries) {
     const compressionRatio = Settings.getValue("Context", "Compression Ratio");
     if (compressionRatio <= 0) return null;
     const target = getCompressionSize();
@@ -2387,10 +2627,14 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     const endingIndex = selected.findLastIndex(line => line.trim());
     if (endingIndex < 0) return null;
 
-    state.toolbox.latestCompressionStartLine = selected.find(line => line.trim());
-    state.toolbox.latestCompressionEndLine = selected[endingIndex];
-    state.toolbox.latestCompressionEndingIndex = startingIndex + endingIndex;
-    state.toolbox.latestCompressionEndingPosition = positions[startingIndex + endingIndex];
+    const start = evidence.records.findIndex(record => record.index >= startingIndex);
+    const end = evidence.records.findLastIndex(record => record.index <= startingIndex + endingIndex);
+    if (start < 0 || end < start) return null;
+    const range = captureSummaryRange(evidence.records, start, end);
+    if (audit.end && compareSummaryPoints(audit.end, range.start) >= 0) return null;
+    state.toolbox.pendingStorySummary = range;
+    state.toolbox.latestCompressionStartLine = range.head[0];
+    state.toolbox.latestCompressionEndLine = range.tail.at(-1);
     state.toolbox.wasCompressionPrompted = true;
     return addPreviousSummaries(render, summaries);
   }
@@ -2477,7 +2721,21 @@ ${source.join("\n")}
   function handleCompressionOutput() {
     const text = readSummaryOutput();
     if (!text) return clearCompressionOutput();
-    const last = getSummaryCards().at(-1);
+    const summaries = getSummaryCards();
+    const positions = [];
+    const lines = getFilteredLinesFromHistory(false, positions);
+    const evidence = summaryHistory(lines, positions);
+    const audit = auditSummaryRanges(summaries, evidence);
+    const pending = state.toolbox.pendingStorySummary;
+    const locations = pending ? locateSummaryRange(pending, evidence).options : [];
+    const verified = locations.filter(option => option.coverage === "verified"
+      && (!audit.end || compareSummaryPoints(audit.end, option.range.start) < 0));
+    const match = verified.find(option => compareSummaryPoints(option.range.start, pending.start) === 0
+      && compareSummaryPoints(option.range.end, pending.end) === 0) ?? (verified.length === 1 ? verified[0] : null);
+    if (audit.issues.length || !match) {
+      return clearCompressionOutput("The story summary source or boundary changed. Run :summary repair before creating a new summary.");
+    }
+    const last = summaries.at(-1);
     const part = last ? getPartNumberFromCard(last) + 1 : 1;
 
     const card = newCard(
@@ -2486,18 +2744,21 @@ ${source.join("\n")}
       text,
       `> Below are the first and last lines of the story text compressed to create this summary. Do not edit the text in this area.
 
-> If you undo your story to before the Ending Line, or edit the Ending Line, please delete this card.
+> After undoing or editing summarized story, use :summary repair to check this card's boundaries.
 
 Starting Line: ${state.toolbox.latestCompressionStartLine}
 
-Ending Line: ${state.toolbox.latestCompressionEndLine}${formatSummaryEnding(state.toolbox.latestCompressionEndingIndex, state.toolbox.latestCompressionEndingPosition)}`
+Ending Line: ${state.toolbox.latestCompressionEndLine}`
     );
+
+    const startIndex = evidence.records.find(record => compareSummaryPoints(record.point, match.range.start) === 0)?.index;
+    writeSummaryRanges(card, [match.range], match.index, startIndex);
 
     globalThis.text = `${getBuffer()}${Settings.getValue("Tool", "Reminder Text") 
       ?`📝 Story size exceeded context length. Older parts of the story were compressed into a story summary.
 📝 The summarized portion of the story starts on the line starting with "${state.toolbox.latestCompressionStartLine.trim().split(/\s+/).slice(0, 4).join(" ").replaceAll('"', "'")}..." and ends on the line ending with "...${state.toolbox.latestCompressionEndLine.trim().split(/\s+/).slice(-4).join(" ").replaceAll('"', "'")}"
 📝 The story summary can be viewed and edited in the ${card.title} story card.
-📝 Please do not undo to before the summarized portion, or edit the ending line. If you do, you may need to delete the corresponding summary card.
+📝 Use :summary repair to check the saved boundaries after editing or undoing summarized story.
 📝 Improved Story Summarization can be disabled in the Context Settings story card. 
 📝 This output can be safely deleted.`
       : `📝 Story summary created: ${card.title}`
@@ -2524,12 +2785,18 @@ Ending Line: ${state.toolbox.latestCompressionEndLine}${formatSummaryEnding(stat
       return clearCompressionOutput("The model did not shorten the summaries. Retry to generate a shorter summary.");
     }
 
+    const positions = [];
+    const lines = getFilteredLinesFromHistory(false, positions);
+    const audit = auditSummaryRanges(summaries, summaryHistory(lines, positions));
+    if (audit.issues.length) return clearCompressionOutput("The story summary boundaries changed. Run :summary repair.");
+    const ranges = selected.flatMap(source => audit.verified.get(source.id));
     const first = selected[0];
     const last = selected.at(-1);
     let part = getPartNumberFromCard(first);
     const startingLine = first.description?.split("\n").find(l => l.startsWith("Starting Line: "))?.slice("Starting Line: ".length) || "";
     const endingLine = last.description?.split("\n").find(l => l.startsWith("Ending Line: "))?.slice("Ending Line: ".length) || "";
-    const endingIndex = getSummaryEndingIndex(last);
+    const endingIndex = Number(summaryNote(last.description || "", "Ending Index") || -1);
+    const startIndex = Number(summaryNote(first.description || "", "Starting Index") || -1);
 
     const card = newCard(
       `Part ${part} - Compressed Story Summary`,
@@ -2537,12 +2804,14 @@ Ending Line: ${state.toolbox.latestCompressionEndLine}${formatSummaryEnding(stat
       text,
       `> Below are the first and last lines of the story compressed to create this summary. Do not edit the text in this area.
 
-> If you undo your story to before the Ending Line, or edit the Ending Line, please delete this card.
+> After undoing or editing summarized story, use :summary repair to check this card's boundaries.
 
 Starting Line: ${startingLine}
 
-Ending Line: ${endingLine}${formatSummaryEnding(endingIndex, getSummaryEndingPosition(last))}`
+Ending Line: ${endingLine}`
     );
+
+    writeSummaryRanges(card, ranges, endingIndex, startIndex);
 
     for (const source of selected) removeCard(null, null, source.id);
     for (const remaining of summaries.slice(firstIndex + selected.length)) {
@@ -2555,7 +2824,7 @@ Ending Line: ${endingLine}${formatSummaryEnding(endingIndex, getSummaryEndingPos
 📝 To create more space in context, multiple summaries have been combined
 📝 The compressed summary goes from the story line starting with "${startingLine?.trim().split(/\s+/).slice(0, 4).join(" ").replaceAll('"', "'")}..." to the story line ending with "...${endingLine.trim().split(/\s+/).slice(-4).join(" ").replaceAll('"', "'")}"
 📝 The story summary can be viewed and edited in the ${card.title} story card.
-📝 Please do not undo to before the summarized portion, or edit the ending line. If you do, you may need to delete the corresponding summary card.
+📝 Use :summary repair to check the saved boundaries after editing or undoing summarized story.
 📝 Improved Story Summarization can be disabled in the Context Settings story card. 
 📝 This output can be safely deleted.`
       : `📝 Story summary created: ${card.title}`
@@ -2573,8 +2842,7 @@ Ending Line: ${endingLine}${formatSummaryEnding(endingIndex, getSummaryEndingPos
   function resetCompression() {
     state.toolbox.latestCompressionStartLine = null;
     state.toolbox.latestCompressionEndLine = null;
-    state.toolbox.latestCompressionEndingIndex = null;
-    state.toolbox.latestCompressionEndingPosition = null;
+    state.toolbox.pendingStorySummary = null;
     state.toolbox.pendingSummaryBatch = null;
     state.toolbox.wasCompressionPrompted = false;
     state.toolbox.wasSecondOrderCompressionPrompted = false;
@@ -3209,6 +3477,7 @@ Optimized Context is enabled.
 > :relationships or :r — show connections recorded in story cards.
 > :1, :2, :3, or :4 — select an existing Ideas option.
 > Prompt Load Order accepts Y (Loaded), N (Hidden), L (Locked), and B (Blocked). Only the player can change L and B.
+> :summary repair — check and repair saved summary boundaries.
 > Model-based tools and scheduled commands resume when Optimized Context is off.
 ` : `🧰 Toolbox Modified Guide 🧰
 
@@ -3225,6 +3494,7 @@ Optimized Context is enabled.
 
 🧩 Smart Context - Summaries
 > Improved Story Summarization creates summary cards from the oldest parts of the story when they overflow context.
+> Use :summary repair to check and repair saved summary boundaries without a model call.
  >> Portions of the story that have been summarized are hidden from the AI and replaced with their summaries in order to save space in context.
  >> Summaries use a full output from your current AI model, and only happen on "continue" actions when you are over your context limit.
  >> Improved Story Summarization works best for context sizes of 6000+, and should NOT be used alongside AI Dungeon's native Auto Summarization feature. 
@@ -4621,6 +4891,7 @@ ${storyCards
       .map((h, i) => {
         const previous = h.type === "continue" ? history[start + i - 1]?.text : "";
         const storyText = calendarStoryText(h.text, previous);
+        const sourceLength = storyText.split("\n").length;
         const lines = storyText.split("\n").map(l => l.trim()).filter(Boolean);
         if (
           h.type === "continue"
@@ -4634,20 +4905,22 @@ ${storyCards
               .trim()
               .startsWith("y")
           ) {
-            return `---\n[A brief aside:]\n${storyText}\n---\n${start + i >= history.length - 1 ? `${visibleAsideEnder()}\n` : ""}`
+            return { text: `---\n[A brief aside:]\n${storyText}\n---\n${start + i >= history.length - 1 ? `${visibleAsideEnder()}\n` : ""}`, sourceStart: 2, sourceLength };
           } else {
-            return "";
+            return { text: "", sourceStart: 0, sourceLength: 0 };
           }
         }
-        return storyText;
+        return { text: storyText, sourceStart: 0, sourceLength };
       })
-      .flatMap((text, i) => {
+      .flatMap(({ text, sourceStart, sourceLength }, i) => {
         const action = start + i;
         return text.split("\n").filter((line, offset) => {
           const trimmed = line.trim();
           if (action < sceneInstructionFadePoint && trimmed.startsWith("[Scene instructions:")) return false;
           if (filters.some(prefix => trimmed.startsWith(prefix))) return false;
-          positions?.push([firstAction + action, offset]);
+          const sourceOffset = offset - sourceStart;
+          const sourceLine = sourceOffset >= 0 && sourceOffset < sourceLength ? sourceOffset : null;
+          positions?.push([firstAction + action, sourceLine]);
           return true;
         });
       });
@@ -4974,6 +5247,22 @@ function isSimpleCalendarCard(card) {
 function calendarStoryText(text, precedingInput) {
   if (precedingInput?.search(SIMPLE_CALENDAR_TRANSACTION) >= 0 && SIMPLE_CALENDAR_RECEIPT.test(text)) return "";
   return text.replace(SIMPLE_CALENDAR_TRANSACTION, "");
+}
+
+function isSummaryRepairCommand(text) {
+  const command = matchToolboxInput(text);
+  return command?.[1].toLowerCase() === "summary" && /^repair[.!?]?$/i.test(command.input.slice(command[0].length).trim());
+}
+
+function runSummaryRepair() {
+  const saved = state.toolbox;
+  state.toolbox = { ...saved };
+  try {
+    toolbox("input", null, "", { localTool: "Summary Repair" });
+  } finally {
+    if (saved === undefined) delete state.toolbox;
+    else state.toolbox = saved;
+  }
 }
 
 function runOptimizedToolboxHook(hook, inputText) {

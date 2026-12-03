@@ -36,7 +36,7 @@ function makeGame({ state = {}, history = initialHistory, storyCards = [], maxCh
     ]));
     programs.set(folder, scripts);
   }
-  function hook(phase, text) {
+  function hook(phase, text, returnResult = false) {
     const info = { actionCount: actions.length, maxChars, memoryLength };
     if (Object.hasOwn(cacheEfficiency, phase)) info.useCacheEfficient = cacheEfficiency[phase];
     const sandbox = {
@@ -62,7 +62,7 @@ function makeGame({ state = {}, history = initialHistory, storyCards = [], maxCh
     assert.equal(typeof result.text, 'string');
     cards = clone(sandbox.storyCards);
     persistent = clone(sandbox.state);
-    return result.text;
+    return returnResult ? result : result.text;
   }
   const g = {
     hook,
@@ -682,6 +682,7 @@ test('Protagonist uses the target full name immediately and requests the opening
 
 test('a random Protagonist command keeps its selected card through Retry and later turns', () => {
   const g = makeGame().init();
+  g.name('🧍 Character').title = '🧍 Test template';
   const names = ['Mara Elara Vale', 'Quinn Imani Gray', 'Ada Hill Reed'];
   for (const name of names) {
     g.add({title: name + ' - Character (Supporting Character)', type: 'Prompt - Character', entry: '> Name: ' + name});
@@ -910,7 +911,7 @@ test('Smart Summary reads an older edited summary without an Ending Line marker'
 
 test('Second-order Smart Summary consolidates existing cards while preserving other cards', () => {
   const g = makeGame({maxChars: 4100, history: [...initialHistory, {type:'continue', text:'End marker.\n'}]}).init();
-  g.add({title: 'Part 1 - Story Summary', type: 'Story Summary', entry: 'Mara sailed. '.repeat(180), description: 'Starting Line: A bell rings at the harbor.\nEnding Line: End marker.\nEnding Index: 2'});
+  g.add({title: 'Part 1 - Story Summary', type: 'Story Summary', entry: 'Mara sailed. '.repeat(180), description: 'Starting Line: A bell rings at the harbor.\nEnding Line: A bell rings at the harbor.\nEnding Index: 0'});
   g.add({title: 'Part 2 - Story Summary', type: 'Story Summary', entry: 'Quinn followed. '.repeat(180), description: 'Starting Line: End marker.\nEnding Line: End marker.\nEnding Index: 2'});
   const context = g.context('Long world notes: ' + 'Harbor notes. '.repeat(350) + '\nRecent Story:');
   assert.match(context, /# Story Summary to Compress/);
@@ -1086,19 +1087,26 @@ test('Universal Generator protagonist and background placeholders still work tog
   assert.equal(g.name('🏡 Harbor - Location').keys, 'Harbor');
 });
 
-function addSummaryParts(game, count, {compressed = false, repetitions = 28, endingLine = 'Recent passage.'} = {}) {
+function addSummaryParts(game, count, {compressed = false, repetitions = 28, endingLine} = {}) {
   for (let i = 1; i <= count; i++) {
+    const boundary = endingLine ?? game.history[i - 1].text.replace(/\n$/, '');
     game.add({
       title: `Part ${i} - ${compressed ? 'Compressed ' : ''}Story Summary`,
       type: 'Story Summary',
       entry: `SOURCE-${i} ` + 'The ship carried supplies past the harbor. '.repeat(repetitions),
-      description: `Starting Line: Passage ${i}.\nEnding Line: ${endingLine}\nEnding Index: 2`
+      description: `Starting Line: ${boundary}\nEnding Line: ${boundary}\nEnding Index: ${(i - 1) * 2}`
     });
   }
 }
 
+function shortSummaryHistory(count) {
+  return [...Array.from({length: count}, (_, i) => ({
+    type: i ? 'continue' : 'start', text: 'Earlier passage ' + i + '.\n'
+  })), {type: 'continue', text: 'Recent passage.\n'}];
+}
+
 function shortStoryWithSummaries(maxChars, count, options) {
-  const g = makeGame({maxChars, history: [...initialHistory, {type:'continue', text:'Recent passage.\n'}]}).init();
+  const g = makeGame({maxChars, history: shortSummaryHistory(count)}).init();
   addSummaryParts(g, count, options);
   return g;
 }
@@ -1119,19 +1127,19 @@ test('Smart Summary matches v3.34 primary priority, sources and word limits', ()
   const create = folder => {
     const g = makeGame({folder, state: {memory: {}}, history, maxChars: 15800}).init();
     g.set('Context', 'Enable Improved Story Summarization', true);
-    addSummaryParts(g, 4, {endingLine: history[1].text.slice(0, -1)});
+    addSummaryParts(g, 4);
     return g;
   };
   const original = create(upstream).context();
   const modified = create(source).context();
-  assert.match(original, /# Story to Summarize\n+Passage-2:/);
+  assert.match(original, /# Story to Summarize\n+Passage-4:/);
   assert.doesNotMatch(original, /# Story Summary to Compress/);
   assert.equal(modified, original);
 });
 
 test('Smart Summary matches the v3.34 secondary batch including its final whole card', () => {
   const create = folder => {
-    const history = [...initialHistory, {type: 'continue', text: 'Recent passage.\n'}];
+    const history = shortSummaryHistory(7);
     const g = makeGame({folder, state: {memory: {}}, history, maxChars: 10000}).init();
     g.set('Context', 'Enable Improved Story Summarization', true);
     addSummaryParts(g, 7, {repetitions: 26});
@@ -1175,6 +1183,181 @@ test('Smart Summary ignores a repeated ending after the saved action leaves the 
     description: 'Ending Line: The lantern flickers.\nEnding Index: 4\nEnding Action: 1, Line: 1'});
   const context = g.context();
   for (let i = 8; i < 12; i++) assert.match(context, new RegExp('Event ' + i + '\\.'));
+});
+
+function summaryRepairGame() {
+  const history = Array.from({length: 40}, (_, i) => ({type: i ? 'continue' : 'start',
+    text: 'Event-' + i + ': ' + 'The crew searched the harbor through fog and brought the boats home. '.repeat(4)
+      + '\nThe lantern flickers.\n'}));
+  const g = makeGame({history, maxChars: 4300}).init();
+  assert.match(g.context(), /# Story to Summarize/);
+  assert.match(g.output('The crew brought the boats back to the harbor.'), /Story summary created/);
+  return g;
+}
+
+function savedSummaryRanges(card) {
+  return JSON.parse(card.description.match(/^Summary Ranges v1: (.+)$/m)[1]);
+}
+
+test('summary repair runs in Input, stops generation and restores shifted metadata', () => {
+  const g = summaryRepairGame();
+  const before = clone(g.name('Part 1 - Story Summary'));
+  const [range] = savedSummaryRanges(before);
+  assert.match(range.hash, /^[a-f0-9]{16}$/);
+  assert.equal(range.head.length, 3);
+  assert.equal(range.tail.length, 3);
+  g.history.unshift({type: 'story', text: 'An unrelated prologue was inserted.\n'});
+  const summary = g.name(before.title);
+  summary.description = summary.description.replace(/^Ending Action: .+$/m, 'Ending Action: 999, Line: 0')
+    .replace(/^Ending Index: .+$/m, 'Ending Index: 999');
+  g.setCacheEfficiency({Input: true});
+  const result = g.hook('Input', '> You say, ":summary repair".', true);
+  assert.equal(result.stop, true);
+  assert.match(g.state.message, /1 checked, 1 updated/);
+  assert.match(g.state.message, /No unresolved boundaries/);
+  const saved = g.name(before.title);
+  const [repaired] = savedSummaryRanges(saved);
+  assert.deepEqual(repaired.start, [range.start[0] + 1, range.start[1]]);
+  assert.deepEqual(repaired.end, [range.end[0] + 1, range.end[1]]);
+  assert.equal(repaired.hash, range.hash);
+  assert.equal(saved.id, before.id);
+  assert.equal(saved.entry, before.entry);
+  assert.doesNotMatch(saved.description, /(?:Index|Action): 999/);
+  assert.equal(g.history.length, 42);
+  g.history.shift();
+  g.setCacheEfficiency({});
+  assert.doesNotMatch(g.context().split('# Story to Summarize').at(-1), /Event-0:/);
+  assert.deepEqual(savedSummaryRanges(g.name(before.title))[0].end, range.end);
+  g.add({title: 'Imported Summary', type: 'Story Summary', entry: 'Imported text.'});
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /2 checked.*\n[\s\S]*Imported Summary: missing a valid Part number/);
+  assert.equal(g.name('Imported Summary').entry, 'Imported text.');
+});
+
+test('summary Retry and Undo preserve coverage without summarizing the same source twice', () => {
+  const g = summaryRepairGame();
+  const first = g.name('Part 1 - Story Summary');
+  const [range] = savedSummaryRanges(first);
+  const [retry] = g.retry('The harbor watch continued through the night.');
+  const source = retry.split('# Story to Summarize\n')[1]?.split('# Summarization Instructions')[0];
+  assert(source);
+  assert.doesNotMatch(source, /Event-0:/);
+  const prior = g.cards.find(card => card.id === first.id);
+  assert.equal(prior.entry, first.entry);
+  const next = g.name('Part 2 - Story Summary');
+  assert(savedSummaryRanges(next)[0].start[0] > range.end[0]);
+  g.history.splice(range.end[0]);
+  assert.doesNotMatch(g.context(summaryOverflow), /# Story (?:to Summarize|Summary to Compress)/);
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /Undo or deletion/);
+  assert.equal(g.cards.filter(card => card.type === 'Story Summary').length, 2);
+});
+
+test('a source edit between Context and Output discards the pending summary safely', () => {
+  const history = Array.from({length: 30}, (_, i) => ({type: i ? 'continue' : 'start',
+    text: 'Passage-' + i + ': ' + 'The boat returned through rough water. '.repeat(7) + '\n'}));
+  const g = makeGame({history, maxChars: 4100}).init();
+  assert.match(g.context(), /# Story to Summarize/);
+  g.history[3].text = 'A completely different event happened here.';
+  assert.match(g.output('The boat came back.'), /source or boundary changed/);
+  assert(!g.cards.some(card => card.type === 'Story Summary'));
+});
+
+test('interior edits and deletions are detected even when the saved ending still exists', () => {
+  const g = summaryRepairGame();
+  const before = clone(g.name('Part 1 - Story Summary'));
+  const raw = clone(g.history);
+  g.history[4].text = 'The original event was replaced, but the end of the range is intact.';
+  assert.doesNotMatch(g.context(summaryOverflow), /# Story (?:to Summarize|Summary to Compress)/);
+  assert.match(g.state.message, /source changed or was deleted/);
+  g.history.splice(0, g.history.length, ...clone(raw));
+  g.history.splice(4, 1);
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /source changed or was deleted/);
+  assert.deepEqual(g.name(before.title), before);
+  g.history.splice(0, g.history.length, ...raw);
+  assert.match(g.context(), /# Story to Summarize/);
+});
+
+test('repeated endings use neighboring summaries and ambiguous legacy rows pause new summaries', () => {
+  const history = ['Red watch started.', 'The bell rang.', 'The next watch started.', 'The bell rang.', 'A sailor left.']
+    .map((text, i) => ({type: i ? 'continue' : 'start', text: text + '\n'}));
+  const g = makeGame({history, maxChars: 4300}).init();
+  g.add({title: 'Part 1 - Story Summary', type: 'Story Summary', entry: 'The first watch.',
+    description: 'Starting Line: Red watch started.\nEnding Line: The bell rang.\nEnding Index: 2'});
+  const before = clone(g.name('Part 1 - Story Summary'));
+  assert.doesNotMatch(g.context(summaryOverflow), /# Story to Summarize/);
+  assert.match(g.state.message, /more than one matching boundary/);
+  assert.deepEqual(g.name(before.title), before);
+  g.add({title: 'Part 2 - Story Summary', type: 'Story Summary', entry: 'The next watch.',
+    description: 'Starting Line: The next watch started.\nEnding Line: A sailor left.'});
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /No unresolved boundaries/);
+  assert.deepEqual(savedSummaryRanges(g.name(before.title))[0].end, [1, 0]);
+});
+
+test('a saved fingerprint uses adjacent lines when an entire source range repeats', () => {
+  const g = summaryRepairGame();
+  const card = g.name('Part 1 - Story Summary');
+  const [original] = savedSummaryRanges(card);
+  const segments = clone(g.history.slice(original.start[0], original.end[0] + 1));
+  const insertAt = g.history.length - 1;
+  g.history.splice(insertAt, 0, ...segments, {type: 'continue', text: 'A different next event happened.'});
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /No unresolved boundaries/);
+  assert.deepEqual(savedSummaryRanges(g.name(card.title))[0].end, original.end);
+});
+
+test('a shrinking window distinguishes an archived range from a verified visible suffix', () => {
+  const g = summaryRepairGame();
+  const original = clone(g.name('Part 1 - Story Summary'));
+  const [range] = savedSummaryRanges(original);
+  const firstVisible = Math.floor(range.end[0] / 2);
+  const window = g.history.length - firstVisible;
+  const partial = makeGame({state: g.state, history: g.history, storyCards: g.cards, historyWindow: window}).init();
+  partial.hook('Input', ':summary repair');
+  assert.match(partial.state.message, /1 with partial source evidence/);
+  assert.match(partial.state.message, /No unresolved boundaries/);
+  partial.history[firstVisible].text = 'Edited visible source before the saved ending.';
+  partial.hook('Input', ':summary repair');
+  assert.match(partial.state.message, /source changed or was deleted/);
+  const archived = makeGame({state: g.state, history: g.history, storyCards: g.cards, historyWindow: 4}).init();
+  archived.hook('Input', ':summary repair');
+  assert.match(archived.state.message, /1 outside the history window/);
+  assert.match(archived.state.message, /No unresolved boundaries/);
+  assert.equal(savedSummaryRanges(archived.name(original.title))[0].hash, range.hash);
+});
+
+test('a shifted source can be recovered even when its old action number precedes the window', () => {
+  const g = summaryRepairGame();
+  const card = g.name('Part 1 - Story Summary');
+  const [range] = savedSummaryRanges(card);
+  const prefix = Array.from({length: 60}, (_, i) => ({type: 'story', text: 'Earlier inserted note ' + i + '.'}));
+  const shifted = makeGame({state: g.state, storyCards: g.cards, history: [...prefix, ...g.history],
+    historyWindow: g.history.length}).init();
+  shifted.hook('Input', ':summary repair');
+  assert.match(shifted.state.message, /No unresolved boundaries/);
+  const repaired = savedSummaryRanges(shifted.name(card.title))[0];
+  assert.deepEqual(repaired.start, [range.start[0] + prefix.length, range.start[1]]);
+  assert.deepEqual(repaired.end, [range.end[0] + prefix.length, range.end[1]]);
+  assert.equal(repaired.hash, range.hash);
+});
+
+test('secondary compression inherits verified ranges and blocks overlapping legacy summaries', () => {
+  const g = shortStoryWithSummaries(4200, 9);
+  const second = g.name('Part 2 - Story Summary');
+  const original = second.description;
+  second.description = g.name('Part 1 - Story Summary').description;
+  assert.doesNotMatch(g.context(summaryOverflow), /# Story Summary to Compress/);
+  assert.match(g.state.message, /range overlaps/);
+  g.name(second.title).description = original;
+  g.hook('Input', ':summary repair');
+  assert.match(g.state.message, /No unresolved boundaries/);
+  assert.match(g.context(summaryOverflow), /# Story Summary to Compress/);
+  const selected = g.state.toolbox.pendingSummaryBatch.flatMap(source =>
+    savedSummaryRanges(g.cards.find(card => card.id === source.id)));
+  assert.match(g.output('The crew delivered the supplies.'), /Story summary created/);
+  assert.deepEqual(savedSummaryRanges(g.name('Part 1 - Compressed Story Summary')), selected);
 });
 
 test('Smart Summary covers consecutive events over 280 turns with a sliding history window', t => {
@@ -1276,7 +1459,7 @@ test('review: raw-story compression fits existing summaries, source and instruct
   for (let i = 1; i <= 3; i++) {
     g.add({title: `Part ${i} - Compressed Story Summary`, type: 'Story Summary',
       entry: 'Past summary. '.repeat(i === 3 ? 9 : 77),
-      description: 'Starting Line: Older passages.\nEnding Line: ' + history[4].text.trimEnd()});
+      description: 'Starting Line: Older passages.\nEnding Line: ' + history[i + 1].text.trimEnd()});
   }
   const context = g.context();
   assert.match(context, /# Previous Story Summaries/);
@@ -1313,7 +1496,8 @@ test('Smart Summary never sends an already compressed card for secondary compres
     assert.doesNotMatch(context, /# Story Summary to Compress/);
     g.output('The ship remains at anchor.');
   }
-  assert.deepEqual(g.cards.filter(card => card.type === 'Story Summary'), original);
+  assert.deepEqual(g.cards.filter(card => card.title.endsWith('Compressed Story Summary')).map(({id, title, entry}) => ({id, title, entry})),
+    original.map(({id, title, entry}) => ({id, title, entry})));
 });
 
 test('Smart Summary preserves an oversized source when its full entry cannot be sent', () => {
@@ -1323,7 +1507,8 @@ test('Smart Summary preserves an oversized source when its full entry cannot be 
   const context = g.context(summaryOverflow);
   assert.doesNotMatch(context, /# Story Summary to Compress/);
   assert(context.length <= 3600);
-  assert.deepEqual(g.cards.filter(card => card.type === 'Story Summary'), original);
+  assert.deepEqual(g.cards.filter(card => card.type === 'Story Summary').map(({id, title, entry}) => ({id, title, entry})),
+    original.map(({id, title, entry}) => ({id, title, entry})));
 });
 
 test('review: a tiny context keeps recent narration and leaves oversized saved summaries intact', () => {
