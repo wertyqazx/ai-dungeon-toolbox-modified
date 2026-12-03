@@ -403,6 +403,79 @@ test('Card default retains free-form generator and respects the game preference'
   assert.match(g.name('Port').keys, /Port/);
 });
 
+test('Character Role becomes an open-ended title subtype in both card formats', () => {
+  for (const flag of ['s', 'p']) {
+    const g = makeGame().init();
+    const response = modelCard + '\nRole: Хранитель маяка (старшая смена)\nRole: Ignored duplicate';
+    const [, prompt, output] = g.turn(':card -' + flag + ' -t=Character Mara', response);
+    assert.match(prompt, /^Role:/m);
+    assert.match(output, /^Role: Хранитель маяка/m);
+    const title = 'Mara - Character (Хранитель маяка (старшая смена))';
+    const card = g.name(flag === 's' ? title : '🧍 ' + title);
+    assert.equal(card.type, flag === 's' ? 'character' : 'Prompt - Character');
+    assert.doesNotMatch(card.entry, /Role:|Ignored duplicate/);
+    if (flag === 's') {
+      assert.equal(card.entry.split('\n')[1], title);
+      assert.match(card.keys, /Mara/);
+      assert.doesNotMatch(card.keys, /Хранитель|Character/);
+    } else {
+      assert.equal(card.keys, '');
+      assert.match(g.name('📋️ Prompt Load Order').entry, /Y - 🧍 Mara - Character \(Хранитель маяка/);
+    }
+  }
+});
+
+test('edited Role and card format are applied on follow-up without changing the card ID', () => {
+  const g = makeGame().init();
+  const [, , output] = g.turn(':card -p -t=character Mara', modelCard + '\nRole: Cartographer');
+  const id = g.name('🧍 Mara - Character (Cartographer)').id;
+  g.history.at(-1).text = output.replace('(S/P): P', '(S/P): S').replace('Cartographer', '“Protagonist”');
+  g.input('Look around.');
+  g.context();
+  const story = g.name('Mara - Character (Protagonist)');
+  assert.equal(story.id, id);
+  assert.equal(story.entry.split('\n')[1], story.title);
+  assert.doesNotMatch(story.entry, /^Role:/m);
+  assert.match(g.context(), /including Mara and all supporting characters/);
+  assert.doesNotMatch(g.name('📋️ Prompt Load Order').entry, /Mara/);
+});
+
+test('generated Character subtypes work with Protagonist, AI Card Management and Prompt Load Order', () => {
+  const g = makeGame().init();
+  g.turn(':card -s -t=character Mara', modelCard + '\nRole: Protagonist');
+  const [, , output] = g.turn(':card -p -t=character Quinn',
+    'Title: Quinn\nName: Quinn\nRole: Quartermaster\nPersonality: Alert');
+  assert.match(output, /Role: Quartermaster/);
+  g.set('Context', 'Enable AI Card Management', true);
+  assert.match(g.context(), /# Loaded Lore Entries\nQuinn\n/);
+  g.output('Quinn checks the ship.\nUnload: Quinn');
+  assert.match(g.name('📋️ Prompt Load Order').entry, /N - 🧍 Quinn - Character \(Quartermaster\)/);
+  assert.match(g.context(), /# Available Lore Entries\nQuinn\n/);
+  g.output('Quinn returns.\nLoad: Quinn');
+  const order = g.name('📋️ Prompt Load Order');
+  assert.match(order.entry, /Y - 🧍 Quinn - Character \(Quartermaster\)/);
+  order.entry = order.entry.replace(/^Y - /m, 'L - ');
+
+  g.turn(':protagonist Quinn', 'Quinn takes the wheel.');
+  const context = g.context();
+  assert.match(context, /including Quinn and all supporting characters/);
+  const old = g.name('Mara - Character (Supporting Character)');
+  assert.equal(old.entry.split('\n')[1], old.title);
+  assert(g.name('🧍 Quinn - Character (Protagonist)'));
+  assert.match(g.name('📋️ Prompt Load Order').entry, /^L - 🧍 Quinn - Character \(Protagonist\)$/m);
+  g.name('📋️ Prompt Load Order').entry = g.name('📋️ Prompt Load Order').entry.replace(/^L - /m, 'Y - ');
+  assert.doesNotMatch(g.context(), /# (?:Available|Loaded) Lore Entries\nQuinn\n/);
+});
+
+test('Role stays an Entry field for free-form generation and other templates', () => {
+  const g = makeGame().init();
+  g.turn(':card -p Mara', 'Title: Mara\nType: Character\nCategory: Character\nRole: Guide\nName: Mara');
+  assert.match(g.name('🧍 Mara - Character').entry, /^> Role: Guide$/m);
+  g.add({title: 'Guild', type: 'Component - World', entry: '> Role: Describe the guild’s job.'});
+  g.turn(':card -s -t=guild Lookouts', 'Title: Lookouts\nRole: Maintain the beacon.');
+  assert.match(g.name('Lookouts').entry, /^Role: Maintain the beacon\.$/m);
+});
+
 test('bare -s forces Story Card and -p forces Prompt Card with both preferences', () => {
   for (const setting of ['true', 'false']) {
     const g = makeGame().init();

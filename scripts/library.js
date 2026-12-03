@@ -173,7 +173,7 @@ function toolbox(phase, calendarAction = null, calendarContext = "", { localTool
 
   let PROTAGONIST = getProtagonist();
 
-  const DEFAULT_INSTRUCTIONS = `#AI Instructions
+  const defaultInstructions = () => `#AI Instructions
 ## Role: Interactive Writer,
 ## Goal: Write a compelling, immersive, and internally-consistent narrative.
 # Writing Guidelines:
@@ -206,7 +206,7 @@ function toolbox(phase, calendarAction = null, calendarContext = "", { localTool
 ## Text inside square brackets "[ ]" are editor's notes
 ## Token bans: ">", "[", "]". You must NEVER output those tokens.\n`
 
-  const BASIC_PERSONIFICATION = `# Character Behavior Instructions
+  const basicPersonification = () => `# Character Behavior Instructions
 ## Treat all characters, including ${PROTAGONIST} and all supporting characters, as real people, as independent individuals with their own wants and needs.
 ## Each character has their own unique goals and motivations and pursues them actively.
 ## Characters pursue their goals and impact the world even when they are not in the current scene.
@@ -281,10 +281,10 @@ function toolbox(phase, calendarAction = null, calendarContext = "", { localTool
 
   if (upgrading) state.toolbox.dynamicTypes = ["world", "region", "location", "character", "mind", "event", "lore", "quest", "item", "faction", "species", "recipe"];
 
-  const VISIBLE_ASIDE_ENDER = (() => {
+  const visibleAsideEnder = () => {
     const [perspective, tense] = getPerspectiveAndTense();
     return `[Resume the story. Address ${PROTAGONIST} in ${perspective}. Continue writing in ${tense}.]\n`
-  })();
+  };
 
   const REQUEST_PREFIXES = {
     Mindview: "Inside ",
@@ -345,9 +345,9 @@ function toolbox(phase, calendarAction = null, calendarContext = "", { localTool
     static FILTERS = ["> Set", "> Enable", "> Include", "> Default to", "> Add"]
 
     static SIZES = {
-      default_instructions: Math.round(DEFAULT_INSTRUCTIONS.length/3.95),
+      default_instructions: Math.round(defaultInstructions().length/3.95),
       prompt_cards: Math.round(estimatePromptSize()/3.95),
-      basic_personification: Math.round(BASIC_PERSONIFICATION.length/3.95),
+      basic_personification: Math.round(basicPersonification().length/3.95),
       advanced_personification: Math.round(actorText("Default").length/3.95),
       echo_ban: Math.round(state.toolbox.echoBan.length/3.95),
       imperative: Math.round(state.toolbox.imperative.length/3.95),
@@ -2068,7 +2068,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
 
     if (boundaryMarkers) finalLines.push("[core instructions begin here]");
     if (!prompt && Settings.getValue("Context", "Default Instructions")) {
-        finalLines.push(DEFAULT_INSTRUCTIONS);
+        finalLines.push(defaultInstructions());
     } else {
         finalLines.push(state.toolbox.minimalInstructions);
     };
@@ -2082,7 +2082,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     if (boundaryMarkers) finalLines.push("[additional instructions begin here]");
 
     if (Settings.getValue("Context", "Basic Personification")) {
-        finalLines.push(BASIC_PERSONIFICATION);
+        finalLines.push(basicPersonification());
         finalLines.push("");
     };
 
@@ -3219,6 +3219,7 @@ ${state.toolbox.visibilitySym} Visibility
 🎴 Card Generation
 > :card -p Topic creates a Prompt Card. :card -s Topic creates a Story Card.
 > :card -t=character Name uses the Character template. Quote multi-word types, e.g., :card -s -t="Trade Route" Amber Road.
+> The Character template uses Role as the title subtype, e.g., Mara - Character (Protagonist). Edit Role in the generated output to change it.
 > Without -t, the original free-form generator runs. Types without a template can also be generated.
 > Edit or create templates in Story Cards with type Component - Character, Component - World, or Component - Story. Leave Triggers empty and use one > Field: instruction line per field.
 
@@ -3986,10 +3987,19 @@ ${fields.join("\n")}`;
     const triggers = readBareTriggers ? take("Triggers") : "";
     // Type and Category can be real template fields, such as Relationship's Type.
     if (typed && !typed.templated) take("Type");
+    const usesCharacterRole = typed?.templated && typed.name.toLowerCase() === "character";
+    let characterRole = "";
     const fields = [];
     let field;
     const saveField = () => {
-      if (field && isCardFieldValue(field.value)) fields.push(`${field.label}: ${field.value}`);
+      if (!field || !isCardFieldValue(field.value)) return;
+      if (usesCharacterRole && field.label.toLowerCase() === "role") {
+        const wrapped = field.value.match(/^(?:"([^"]+)"|“([^”]+)”|\(([^()]+)\))$/);
+        const role = (wrapped?.[1] ?? wrapped?.[2] ?? wrapped?.[3] ?? field.value).trim();
+        if (!characterRole && isCardFieldValue(role)) characterRole = role;
+        return;
+      }
+      fields.push(`${field.label}: ${field.value}`);
     };
     for (const line of lines) {
       const match = line.match(/^([^:]+):\s*(.*)$/);
@@ -4011,9 +4021,10 @@ ${fields.join("\n")}`;
     if (!fields.length) return null;
     const symbolKey = subtype?.toLowerCase();
     const symbol = typed?.symbol || (Object.hasOwn(state.toolbox.cardSymbols, symbolKey) ? state.toolbox.cardSymbols[symbolKey] : "");
-    const title = !typed || !isStoryCard
-      ? subtype ? `${symbol ? symbol + " " : ""}${baseTitle} - ${subtype}` : baseTitle
-      : baseTitle;
+    const characterTitle = characterRole && `${baseTitle} - Character (${characterRole})`;
+    const title = (!typed || !isStoryCard) && subtype
+      ? (symbol ? symbol + " " : "") + (characterTitle || baseTitle + " - " + subtype)
+      : characterTitle || baseTitle;
     const kind = typed?.name || category;
     const type = isStoryCard
       ? state.toolbox.defaultCardTypes.includes(kind.toLowerCase()) ? kind.toLowerCase() : kind
@@ -4021,7 +4032,8 @@ ${fields.join("\n")}`;
 
     let entry;
     if (isStoryCard) {
-      entry = `{\n${title} - ${type[0].toUpperCase() + type.slice(1)}\n${fields.join("\n")}\n}`;
+      const heading = characterTitle || title + " - " + type[0].toUpperCase() + type.slice(1);
+      entry = `{\n${heading}\n${fields.join("\n")}\n}`;
     } else {
       entry = fields.map(field => "> " + field).join("\n");
     }
@@ -4259,9 +4271,16 @@ ${text}`;
     for (let c of storyCards){
       const [name, type, subtype] = partsFromTitle(deSymbol(c.title));
       if (type.toLowerCase() === "character" && subtype.toLowerCase() === "protagonist"){
+        const oldTitle = c.title;
         c.title = c.title.replace(/\(protagonist\)/gi, "(Supporting Character)");
         if (isPromptCard(c)) {
           c.entry = c.entry.replace(/\(protagonist\)/gi, "(Supporting Character)");
+        } else {
+          const lines = c.entry.split("\n");
+          if (deSymbol(lines[1]) === deSymbol(oldTitle)) {
+            lines[1] = deSymbol(c.title);
+            c.entry = lines.join("\n");
+          }
         }
       };
     };
@@ -4281,6 +4300,7 @@ ${text}`;
       }
     }
 
+    PROTAGONIST = getProtagonist();
     updatePromptSequenceCard();
   }
 
@@ -4539,7 +4559,7 @@ ${storyCards
               .trim()
               .startsWith("y")
           ) {
-            return `---\n[A brief aside:]\n${storyText}\n---\n${start + i >= history.length - 1 ? `${VISIBLE_ASIDE_ENDER}\n` : ""}`
+            return `---\n[A brief aside:]\n${storyText}\n---\n${start + i >= history.length - 1 ? `${visibleAsideEnder()}\n` : ""}`
           } else {
             return "";
           }

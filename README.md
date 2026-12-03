@@ -51,6 +51,8 @@ Enter Toolbox commands as **Do** or **Say** actions. Start a command with a colo
 
 Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a template with `-t`, for example `:card -s -t=character Mara` or `:card -s -t="Trade Route" Amber Road`. Omit `-t` for free-form generation. Edit the **Component – Character**, **Component – World**, and **Component – Story** template cards in Story Cards. In compatible tool output, edit **Visible to AI? (Y/N)** to control whether Toolbox inserts that output as an aside.
 
+The **Character** template uses the generated **Role** as the subtype in both card formats. For example, `Role: Protagonist` gives `Mara - Character (Protagonist)` and lets Toolbox recognize Mara as the protagonist. The role lives in the title. Edit `Role` in the generated tool output to change it on the next action.
+
 Use a cadence flag such as `-s20` to repeat a supported tool command. For example, `:card -s20 -s -t=event a turning point` schedules a Story Card every 20 turns. Edit scheduled entries in the **Tool Schedule** Story Card.
 
 ## Simple Calendar commands
