@@ -625,6 +625,109 @@ test('Protagonist change activates on the next turn without repeating the title 
   assert(g.name('🧍 Mara - Character (Supporting Character)'));
 });
 
+const perspectiveLine = name => "The story is told from " + name + "'s perspective.";
+
+test('Core Instructions use the complete protagonist name independently of both instruction settings', () => {
+  const g = makeGame().init();
+  const name = 'Mara (May) Elara Vale';
+  const input = 'AI Instructions: Keep the harbor scenes in third person and past tense.\nRecent Story:\n';
+  assert.doesNotMatch(g.context(input), /The story is told from/);
+  g.add({title: '🧍 ' + name + ' - Character (Protagonist)', type: 'Prompt - Character', entry: '> Name: Mara'});
+  for (const defaults of [false, true]) {
+    for (const basic of [false, true]) {
+      g.set('Context', 'Enable Default Instructions', defaults);
+      g.set('Context', 'Enable Basic Personification', basic);
+      const context = g.context(input);
+      const core = context.split('[core instructions begin here]')[1].split('[additional instructions begin here]')[0];
+      assert(core.includes(perspectiveLine(name)));
+      assert.equal(context.split(perspectiveLine(name)).length - 1, 1);
+      assert.match(context, /AI Instructions: Keep the harbor scenes in third person and past tense\./);
+    }
+  }
+  g.set('Context', 'Enable Boundary Markers', false);
+  assert(g.context(input).includes(perspectiveLine(name)));
+  g.setCacheEfficiency({Context: true});
+  assert.equal(g.context(input), input);
+});
+
+test('Protagonist uses the target full name immediately and requests the opening transition once', () => {
+  const g = makeGame().init();
+  const oldName = 'Mara Elara Vale';
+  const newName = 'Quinn Imani (Red) O’Rourke';
+  g.add({title: '🧍 ' + oldName + ' - Character (Protagonist)', type: 'Prompt - Character', entry: '> Name: Mara'});
+  g.add({title: newName + ' - Character (Navigator)', type: 'character',
+    entry: '{\n' + newName + ' - Character (Navigator)\nName: Quinn\n}'});
+  g.add({title: '🎨 Style', type: 'Prompt - Story', entry: '> Perspective: Third-person\n> Tense: Past'});
+  const opening = 'Quinn caught the bell’s last vibration as the ship slid past the dock.';
+  const [, context, output] = g.turn(':protagonist Quinn', opening);
+  assert(context.includes(perspectiveLine(newName)));
+  assert(!context.includes(perspectiveLine(oldName)));
+  assert.equal(context.split('In the first sentence of the narrative').length - 1, 1);
+  assert.match(context, /Continue naturally from the last event in chronological order/);
+  assert(context.includes('Address ' + newName + ' in third-person. Continue writing the story in past tense.'));
+  assert.equal(output, visibility + 'Y\n' + opening + '\n\n');
+
+  const [retry] = g.retry('Quinn heard the last ring over the water.');
+  assert(retry.includes(perspectiveLine(newName)));
+  assert.match(retry, /In the first sentence of the narrative/);
+  const continued = g.context();
+  assert(continued.includes(perspectiveLine(newName)));
+  assert.doesNotMatch(continued, /In the first sentence of the narrative/);
+  const card = g.name(newName + ' - Character (Protagonist)');
+  assert.equal(card.entry.split('\n')[1], card.title);
+  const [, same] = g.turn(':protagonist Quinn', 'Quinn checked the ropes.');
+  assert(same.includes(perspectiveLine(newName)));
+  assert.doesNotMatch(same, /In the first sentence of the narrative/);
+});
+
+test('a random Protagonist command keeps its selected card through Retry and later turns', () => {
+  const g = makeGame().init();
+  const names = ['Mara Elara Vale', 'Quinn Imani Gray', 'Ada Hill Reed'];
+  for (const name of names) {
+    g.add({title: name + ' - Character (Supporting Character)', type: 'Prompt - Character', entry: '> Name: ' + name});
+  }
+  const [, first] = g.turn(':p random', 'The new viewpoint opened on the deck.');
+  const selected = names.find(name => first.includes(perspectiveLine(name)));
+  assert(selected);
+  const [retry] = g.retry('The scene resumed at the wheel.');
+  assert(retry.includes(perspectiveLine(selected)));
+  assert(g.context().includes(perspectiveLine(selected)));
+  assert(g.name(selected + ' - Character (Protagonist)'));
+  assert(g.context().includes(perspectiveLine(selected)));
+});
+
+test('the narrative perspective stays in Core Instructions in a tight context', () => {
+  const g = makeGame({maxChars: 420}).init();
+  g.add({title: 'Mara Elara Vale - Character (Protagonist)', type: 'character', entry: 'Name: Mara'});
+  const context = g.context('AI Instructions: Hold course. '.repeat(80) + '\nRecent Story:\n');
+  assert(context.length <= 420);
+  assert(context.includes('[core instructions begin here]\n' + perspectiveLine('Mara Elara Vale')));
+  assert.match(context, /A bell rings at the harbor\./);
+});
+
+test('the narrative perspective is omitted from card generation, update and Smart Summary prompts', () => {
+  const card = {id: 1, title: '🧍 Mara Elara Vale - Character (Protagonist)',
+    type: 'Prompt - Character', keys: '', entry: '> Name: Mara'};
+  const g = makeGame({storyCards: [card]}).init();
+  const [, generation] = g.turn(':card -t=character Quinn', 'Title: Quinn\nName: Quinn\nRole: Navigator');
+  assert.match(generation, /using the Character template/);
+  assert.doesNotMatch(generation, /The story is told from/);
+  const [, update] = g.turn(':update Quinn; make Quinn more alert', 'Personality: Alert.');
+  assert.match(update, /Lore Entry Updater/);
+  assert.doesNotMatch(update, /The story is told from/);
+
+  const history = Array.from({length: 50}, (_, i) => ({type: i ? 'continue' : 'start',
+    text: 'Passage ' + i + '. ' + 'The ship crossed the harbor carrying supplies. '.repeat(8) + '\n'}));
+  const primary = makeGame({history, storyCards: [card], maxChars: 4200}).init().context();
+  assert.match(primary, /# Story to Summarize/);
+  assert.doesNotMatch(primary, /The story is told from/);
+  const secondaryGame = shortStoryWithSummaries(4200, 9);
+  secondaryGame.add(card);
+  const secondary = secondaryGame.context(summaryOverflow);
+  assert.match(secondary, /# Story Summary to Compress/);
+  assert.doesNotMatch(secondary, /The story is told from/);
+});
+
 test('Direct retains its instructions and obeys a fade of zero', () => {
   const g = makeGame().init();
   g.set('Tool', 'Set Scene Instruction Fade', 0);

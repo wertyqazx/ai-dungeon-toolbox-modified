@@ -53,6 +53,8 @@ Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a
 
 The **Character** template uses the generated **Role** as the subtype in both card formats. For example, `Role: Protagonist` gives `Mara - Character (Protagonist)` and lets Toolbox recognize Mara as the protagonist. The role lives in the title. Edit `Role` in the generated tool output to change it on the next action.
 
+For narrative generation, Toolbox adds `The story is told from Mara Elara Vale's perspective.` to **Core Instructions** when the card is named `Mara Elara Vale - Character (Protagonist)`. The rule works with Default Instructions and Basic Personification disabled. When `:protagonist` changes the viewpoint, the same response is prompted to open from the new character's perspective and continue from the last event. The existing **Style** card governs grammatical person and tense.
+
 Use a cadence flag such as `-s20` to repeat a supported tool command. For example, `:card -s20 -s -t=event a turning point` schedules a Story Card every 20 turns. Edit scheduled entries in the **Tool Schedule** Story Card.
 
 ## Simple Calendar commands

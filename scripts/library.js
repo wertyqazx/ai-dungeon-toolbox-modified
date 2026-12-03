@@ -1218,10 +1218,13 @@ ${`Multi-line text block. One or more paragraphs summarizing events, starting wh
             "Change the character you play as",
             "the character to switch to, e.g., :p Jane",
             [],
-            (o,r) => {
+            (o,r,selection) => {
               const [perspective, tense] = getPerspectiveAndTense();
-
-              return `\n---\n[The story's protagonist is now ${r}. Write the story from their perspective now. Address ${r} in ${perspective}. Continue writing the story in ${tense}.]\n`
+              const name = selection?.name ?? r;
+              const transition = selection?.changed
+                ? `The story's protagonist is now ${name}. In the first sentence of the narrative, make the shift to ${name}'s perspective explicit through what they see, hear, or experience. Continue naturally from the last event in chronological order. `
+                : "";
+              return `\n---\n[${transition}Address ${name} in ${perspective}. Continue writing the story in ${tense}.]\n`;
             },
             STANDARD_OUTPUT_FORMATTING,
             setProtagonist
@@ -1789,8 +1792,8 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
       return `${this.tool.sym} ${this.tool.name}${this.request ? `: ${prefix}${this.request}` : ""}`;
     }
 
-    prompt(){
-      return this.tool?.prompt(this.options, this.request);
+    prompt(selection){
+      return this.tool?.prompt(this.options, this.request, selection);
     }
 
     formatOutput(text, command){
@@ -2017,7 +2020,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     const compressionEnabled = Settings.getValue("Context", "Improved Story Summarization");
     const positions = compressionEnabled ? [] : null;
     const lines = freshScene ? [] : getFilteredLinesFromHistory(!compressionEnabled, positions);
-    const prompt = command?.prompt();
+    const selection = command?.tool.name === "Protagonist" ? selectProtagonist(command.request) : null;
+    const narrates = (!command || ["Direct", "Speed", "Protagonist"].includes(command.tool.name))
+      && (!calendarAction || calendarAction.kind === "skip");
+    const protagonistName = selection ? selection.cardName : getProtagonist(null);
+    const perspectiveRule = narrates && protagonistName ? `The story is told from ${protagonistName}'s perspective.` : "";
+    const prompt = command?.prompt(selection);
     const summaries = getSummaryCards();
     const lastCompressedLineIndex = compressionEnabled 
       ? getLastCompressedLineIndex(lines, positions, summaries.at(-1))
@@ -2066,7 +2074,9 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
       finalLines.push("");
     };
 
-    if (boundaryMarkers) finalLines.push("[core instructions begin here]");
+    const coreStart = finalLines.length;
+    const coreMarker = "[core instructions begin here]";
+    if (boundaryMarkers) finalLines.push(coreMarker);
     if (!prompt && Settings.getValue("Context", "Default Instructions")) {
         finalLines.push(defaultInstructions());
     } else {
@@ -2091,7 +2101,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     };
     finalLines.push("");
 
-    const recentStart = finalLines.length;
+    let recentStart = finalLines.length;
     if (boundaryMarkers) finalLines.push("[recent story begins here]");
     
     finalLines.push(...lines.slice(breakPoint, imperativeIndex));
@@ -2156,6 +2166,11 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     if (compressionPrompt) {
       globalThis.text = compressionPrompt;
     } else {
+      const perspectiveIndex = coreStart + (boundaryMarkers ? 1 : 0);
+      if (perspectiveRule) {
+        finalLines.splice(perspectiveIndex, 0, perspectiveRule);
+        recentStart++;
+      }
       const context = joinContextLines(finalLines);
       const summary = formatSummary(summaries);
       const summaryPrefix = boundaryMarkers ? "[story summary begins here]\n\n" : "";
@@ -2170,7 +2185,8 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
           remaining -= finalLines[--start].length;
         }
         const keepsUncompressedStory = start <= olderStoryStart || breakPoint === firstUncompressed;
-        if (start > 0 && start < finalLines.length && start <= recentStart && keepsUncompressedStory) {
+        if (start > 0 && start < finalLines.length && start <= recentStart && keepsUncompressedStory
+            && (!perspectiveRule || start <= coreStart)) {
           const storyMarker = boundaryMarkers ? "[story begins here]\n" : "";
           rendered = summarySection + storyMarker + joinContextLines(finalLines.slice(start));
         }
@@ -2180,9 +2196,23 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
         const protectedSize = compressionEnabled && context.length <= maxChars ? context.length : recentSize;
         const budget = Math.max(0, maxChars - protectedSize - summaryPrefix.length - 2);
         const fittingSummary = getSummaryTail(summaries, budget);
-        const prefix = fittingSummary ? summaryPrefix + fittingSummary + "\n\n" : "";
+        let prefix = fittingSummary ? summaryPrefix + fittingSummary + "\n\n" : "";
         const storyBudget = Math.max(0, maxChars - prefix.length);
-        rendered = prefix + (storyBudget ? context.slice(-storyBudget) : "");
+        let story = storyBudget ? context.slice(-storyBudget) : "";
+        if (perspectiveRule && !story.includes(perspectiveRule)) {
+          // Preserve the core rule if trimming the old context would remove it.
+          const core = (boundaryMarkers ? coreMarker + "\n" : "") + perspectiveRule + "\n\n";
+          if (core.length < maxChars) {
+            const remaining = maxChars - core.length;
+            const tail = joinContextLines(finalLines.slice(perspectiveIndex + 1));
+            const summaryBudget = remaining - recentSize - summaryPrefix.length - 2;
+            const fitting = getSummaryTail(summaries, summaryBudget);
+            prefix = fitting ? summaryPrefix + fitting + "\n\n" : "";
+            const tailBudget = remaining - prefix.length;
+            story = core + (tailBudget > 0 ? tail.slice(-tailBudget) : "");
+          }
+        }
+        rendered = prefix + story;
       }
       globalThis.text = rendered;
     }
@@ -2222,6 +2252,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     if (!["Card", "Update"].includes(command?.tool.name)) manageDynamicPromptLoadingOutput();
 
     const parsedOutput = ["Card", "Update"].includes(command?.tool.name) ? globalThis.text : parseRawOutput(globalThis.text);
+
+    const pendingSwitch = state.toolbox.pendingProtagonistSwitch;
+    if (command?.tool.name === "Protagonist" && pendingSwitch?.request === command.request.toLowerCase()
+        && pendingSwitch.outputIndex === totalActionCount()) {
+      state.toolbox.lastProtagonistSwitch = pendingSwitch;
+    }
 
     const commandOutput = command?.formatOutput(parsedOutput, command);
 
@@ -2729,9 +2765,9 @@ ${(state.toolbox.noInactiveTurns <= 0 && topicList.inactive.length === 0)
     return [perspective, tense];
   }
 
-  function getProtagonist() {
+  function getProtagonist(fallback = "the protagonist") {
     const protagonist = getComponentCard("Character", "Protagonist");
-    const name = partsFromTitle(deSymbol(protagonist?.title))[0]?.trim() || "the protagonist";
+    const name = partsFromTitle(deSymbol(protagonist?.title))[0]?.trim() || fallback;
     return name;
   }
 
@@ -3198,6 +3234,7 @@ Optimized Context is enabled.
 > Tools can be activated by entering colon commands into Do or Say, e.g., ":card"
 > You can include a request when entering your command, e.g., ":card Deepwater Station"
 > For a brief overview of each tool command and what it does, enter ":list"
+> Narration follows the full name on the Character (Protagonist) card. Use :protagonist to change the viewpoint on the next generated response.
 > For a more detailed look at the specifics of how each tool works, go to:
 https://github.com/FaraC-scripts/Toolbox
 > Use :ideas to generate four choices. Enter :1, :2, :3, or :4 to select one.
@@ -3336,6 +3373,8 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
   
   function partsFromTitle (title) {
     if (typeof title !== "string") return ["","","",""];
+    const character = title.match(/^(.+?) - (Character)(?: \((.*)\))?$/i);
+    if (character) return [character[1].trim(), character[2], character[3]?.trim() || "", undefined];
     const parts = title
       .split(" - ")
       .reduce((agg, p) => {
@@ -4265,14 +4304,48 @@ ${text}`;
     return command?.tool.name === "Protagonist" ? command.request.toLowerCase() : null;
   }
 
+  function getCharacterCardName(card) {
+    const title = deSymbol(card.title);
+    return partsFromTitle(title)[0] || title.split(" - ")[0].trim();
+  }
+
+  function findProtagonistCard(request) {
+    const matches = card => {
+      const type = partsFromTitle(deSymbol(card.title))[1].toLowerCase();
+      return type === "character" || type === request;
+    };
+    if (request === "random") return nearestCardMatch(request, matches);
+    return storyCards.find(card => !isSimpleCalendarCard(card) && matches(card)
+      && getCharacterCardName(card).toLowerCase() === request)
+      ?? nearestCardMatch(request, matches);
+  }
+
+  function selectProtagonist(request) {
+    const key = request.toLowerCase();
+    const outputIndex = totalActionCount();
+    const pending = state.toolbox.pendingProtagonistSwitch;
+    const saved = pending?.request === key && pending.outputIndex === outputIndex
+      && pending.cardId != null ? getCard(null, null, pending.cardId) : null;
+    const card = saved ?? findProtagonistCard(key);
+    state.toolbox.pendingProtagonistSwitch = { request: key, outputIndex, cardId: card?.id };
+    const cardName = card ? getCharacterCardName(card) : null;
+    const name = cardName || request;
+    return { name, cardName, changed: name.toLowerCase() !== getProtagonist(null)?.toLowerCase() };
+  }
+
   function setProtagonist(){
-    const newProtagonist = getNewProtagonist(latestContinue());
+    const latest = latestContinue();
+    const newProtagonist = getNewProtagonist(latest);
+    const lastSwitch = state.toolbox.lastProtagonistSwitch;
+    const selected = lastSwitch?.request === newProtagonist && latestToolOutput(lastSwitch)
+      && lastSwitch.cardId != null ? getCard(null, null, lastSwitch.cardId) : null;
+    const newProtagCard = selected ?? findProtagonistCard(newProtagonist);
     
     for (let c of storyCards){
       const [name, type, subtype] = partsFromTitle(deSymbol(c.title));
       if (type.toLowerCase() === "character" && subtype.toLowerCase() === "protagonist"){
         const oldTitle = c.title;
-        c.title = c.title.replace(/\(protagonist\)/gi, "(Supporting Character)");
+        c.title = c.title.replace(/\(protagonist\)\s*$/i, "(Supporting Character)");
         if (isPromptCard(c)) {
           c.entry = c.entry.replace(/\(protagonist\)/gi, "(Supporting Character)");
         } else {
@@ -4285,16 +4358,18 @@ ${text}`;
       };
     };
 
-    const newProtagCard = nearestCardMatch(newProtagonist, (c)=> partsFromTitle(c.title)[1]?.toLowerCase() === "character" || partsFromTitle(c.title)[1]?.toLowerCase() === newProtagonist);
     if (newProtagCard) {
-      newProtagCard.title = newProtagCard.title.split(" - ")[0] + " - Character (Protagonist)";
+      const name = getCharacterCardName(newProtagCard);
+      const symbol = getSymbolFromTitle(newProtagCard.title);
+      const heading = name + " - Character (Protagonist)";
+      newProtagCard.title = symbol ? symbol + " " + heading : heading;
       if (!isPromptCard(newProtagCard)) {
         const lines = newProtagCard.entry.split("\n");
         if (
           lines[1]?.trim().toLowerCase() === newProtagonist
           || lines[1]?.toLowerCase().includes(" - character")
         ) {
-          lines[1] = lines[1].split(" - ")[0] + " - Character (Protagonist)";
+          lines[1] = heading;
           newProtagCard.entry = lines.join("\n");
         }
       }
