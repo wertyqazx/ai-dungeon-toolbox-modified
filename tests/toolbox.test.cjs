@@ -927,12 +927,127 @@ function shortStoryWithSummaries(maxChars, count, options) {
   return g;
 }
 
-test('review: accumulated summaries alone trigger second-order compression', () => {
+const summaryOverflow = 'Persistent harbor notes. '.repeat(220) + '\nRecent Story:';
+
+test('Smart Summary does not trigger when only saved summaries overflow', () => {
   const g = shortStoryWithSummaries(4100, 12);
   const result = g.context();
-  assert.match(result, /# Story Summary to Compress/);
-  assert(result.length <= 4100, `Oversized compression prompt: ${result.length}`);
-  assert.match(result, /## Your highest priority goal/);
+  assert.doesNotMatch(result, /# Story (?:Summary to Compress|to Summarize)/);
+  assert(result.length <= 4100);
+  assert.equal(g.cards.filter(c => c.type === 'Story Summary').length, 12);
+});
+
+test('Smart Summary matches v3.34 primary priority, sources and word limits', () => {
+  const history = Array.from({length: 62}, (_, i) => ({type: i ? 'continue' : 'start',
+    text: 'Passage-' + i + ': ' + 'Mara led the crew home through thick fog. '.repeat(7) + '\n'}));
+  const create = folder => {
+    const g = makeGame({folder, state: {memory: {}}, history, maxChars: 15800}).init();
+    g.set('Context', 'Enable Improved Story Summarization', true);
+    addSummaryParts(g, 4, {endingLine: history[1].text.slice(0, -1)});
+    return g;
+  };
+  const original = create(upstream).context();
+  const modified = create(source).context();
+  assert.match(original, /# Story to Summarize\n+Passage-2:/);
+  assert.doesNotMatch(original, /# Story Summary to Compress/);
+  assert.equal(modified, original);
+});
+
+test('Smart Summary matches the v3.34 secondary batch including its final whole card', () => {
+  const create = folder => {
+    const history = [...initialHistory, {type: 'continue', text: 'Recent passage.\n'}];
+    const g = makeGame({folder, state: {memory: {}}, history, maxChars: 10000}).init();
+    g.set('Context', 'Enable Improved Story Summarization', true);
+    addSummaryParts(g, 7, {repetitions: 26});
+    g.name('Part 1 - Story Summary').title = 'Part 1 - Compressed Story Summary';
+    g.name('Part 1 - Compressed Story Summary').entry = 'The crew took ship.';
+    return g;
+  };
+  const notes = 'Persistent harbor notes. '.repeat(440) + '\nRecent Story:';
+  const original = create(upstream).context(notes);
+  const modified = create(source).context(notes);
+  assert.match(original, /# Previous Compressed Summaries\n\nThe crew took ship/);
+  assert.match(original, /# Story Summary to Compress\nSOURCE-2/);
+  assert.equal(modified, original);
+});
+
+test('Smart Summary keeps the original forced-primary reserve and five-Continue cooldown', () => {
+  const history = Array.from({length: 14}, (_, i) => ({type: i ? 'continue' : 'start',
+    text: 'Turn-' + i + ': The captain checks the log before sunrise.\n'}));
+  const create = folder => {
+    const g = makeGame({folder, state: {memory: {}}, history, maxChars: 4300}).init();
+    g.set('Context', 'Enable Improved Story Summarization', true);
+    addSummaryParts(g, 1, {repetitions: 1, endingLine: history[1].text.slice(0, -1)});
+    return g;
+  };
+  const original = create(upstream);
+  const modified = create(source);
+  const prompt = modified.context(summaryOverflow);
+  assert.equal(prompt, original.context(summaryOverflow));
+  assert.match(prompt, /# Story to Summarize\n+Turn-2:/);
+  assert.match(prompt, /Turn-10:/);
+  assert.doesNotMatch(prompt, /Turn-11:/);
+  assert.doesNotMatch(modified.context(summaryOverflow), /# Story to Summarize/);
+});
+
+test('Smart Summary ignores a repeated ending after the saved action leaves the history window', () => {
+  const history = Array.from({length: 12}, (_, i) => ({
+    type: i ? 'continue' : 'start', text: 'Event ' + i + '.\nThe lantern flickers.\n'
+  }));
+  const g = makeGame({history, historyWindow: 4}).init();
+  g.add({title: 'Part 1 - Story Summary', type: 'Story Summary', entry: 'The crew began the voyage.',
+    description: 'Ending Line: The lantern flickers.\nEnding Index: 4\nEnding Action: 1, Line: 1'});
+  const context = g.context();
+  for (let i = 8; i < 12; i++) assert.match(context, new RegExp('Event ' + i + '\\.'));
+});
+
+test('Smart Summary covers consecutive events over 280 turns with a sliding history window', t => {
+  const g = makeGame({history: [], historyWindow: 64, maxChars: 6500}).init();
+  const rawEventIds = [];
+  let primary = 0;
+  let secondary = 0;
+  const extractIds = text => [...text.matchAll(/\bEvent-(\d+)\b/g)].map(match => Number(match[1]));
+  const eventsInCards = () => g.cards.filter(card => card.type === 'Story Summary')
+    .sort((a,b) => Number(a.title.split(' ')[1]) - Number(b.title.split(' ')[1]))
+    .flatMap(card => extractIds(card.entry));
+  const primaryReply = ids => ids.map(id => 'Event-' + id).join(' ')
+    + '. The crew recorded the voyage and listed the events in order. '.repeat(13).trimEnd();
+  for (let i = 0; i < 280; i++) {
+    g.history.push({type: i ? 'continue' : 'start',
+      text: 'Event-' + i + ': ' + 'A change in the harbor sent the crew back to inspect the pier. '.repeat(4)
+        + '\nThe lantern flickers.\n'});
+    let context = g.context();
+    if (!context.includes('# Story to Summarize')) {
+      const summaryLength = g.cards.filter(card => /^Part \d+ - Story Summary$/.test(card.title))
+        .reduce((length, card) => length + card.entry.length, 0);
+      if (summaryLength > 2700 && i % 5 === 0) context = g.context(summaryOverflow);
+    }
+    const primarySource = context.split('# Story to Summarize\n')[1]?.split('\n\n# Summarization Instructions')[0];
+    const secondarySource = context.split('# Story Summary to Compress\n')[1]?.split('\n\n# Summary Compression Instructions')[0];
+    if (primarySource) {
+      const ids = extractIds(primarySource);
+      assert(ids.length >= 8, 'primary chunk is unexpectedly short at turn ' + i);
+      assert.deepEqual(ids, Array.from({length: ids.length}, (_, j) => rawEventIds.length + j));
+      rawEventIds.push(...ids);
+      primary++;
+      assert.match(g.output(primaryReply(ids)), /Story summary created/);
+    } else if (secondarySource) {
+      const batch = g.state.toolbox.pendingSummaryBatch;
+      assert(batch.every(source => !g.cards.find(card => card.id === source.id).title.includes('Compressed')));
+      const ids = extractIds(secondarySource);
+      assert.match(g.output(ids.map(id => 'Event-' + id).join(' ') + '.'), /Story summary created/);
+      secondary++;
+    }
+    assert(context.length <= 6500);
+    assert.deepEqual(eventsInCards(), rawEventIds, 'saved coverage after turn ' + i);
+  }
+  assert(primary > 8);
+  assert(secondary >= 2);
+  assert(rawEventIds.length >= 250);
+  assert(g.cards.some(card => card.title.includes('Compressed') && card.description.includes('Ending Action:')));
+  const recent = g.context().split('[story begins here]').at(-1);
+  assert.deepEqual(extractIds(recent), Array.from({length: 280 - rawEventIds.length}, (_, i) => rawEventIds.length + i));
+  t.diagnostic(primary + ' primary and ' + secondary + ' secondary batches, ' + rawEventIds.length + ' events covered exactly once');
 });
 
 test('review: metadata, non-fields, blank values and echoed placeholders cannot create a card', () => {
@@ -998,11 +1113,11 @@ test('review: raw-story compression fits existing summaries, source and instruct
 test('review: bounded second-order payload contains exactly the complete source cards replaced', () => {
   const g = shortStoryWithSummaries(4200, 10, {repetitions: 22});
   const old = g.cards.filter(c => c.type === 'Story Summary').map(c => ({...c}));
-  const context = g.context();
+  const context = g.context(summaryOverflow);
   const source = context.split('# Story Summary to Compress\n')[1].split('\n\n# Summary Compression Instructions')[0];
   const ids = g.state.toolbox.pendingSummaryBatch.map(card => card.id);
   assert(ids.length > 1 && ids.length < old.length);
-  assert.equal(source, old.filter(c => ids.includes(c.id)).map(c => c.entry.trim()).join('\n\n'));
+  assert.equal(source, old.filter(c => ids.includes(c.id)).map(c => c.entry).join('\n'));
   assert(context.length <= 4200);
   assert.match(context, /## Your highest priority goal/);
   g.output('Mara and Quinn delivered supplies on their way to the island.');
@@ -1013,45 +1128,26 @@ test('review: bounded second-order payload contains exactly the complete source 
   }
 });
 
-test('review: 120 already compressed summaries shrink over consecutive bounded cycles', t => {
-  const maxChars = 4200;
-  const g = shortStoryWithSummaries(maxChars, 120, {compressed: true, repetitions: 12});
-  const total = () => g.cards.filter(c => c.type === 'Story Summary').reduce((sum,c) => sum + c.entry.trim().length, 0);
-  const initialSize = total();
-  let size = initialSize;
-  let cycles = 0;
-  let context = g.context();
-  while (context.includes('# Story Summary to Compress') && cycles < 100) {
-    assert(context.length <= maxChars);
-    g.output('Mara and Quinn brought the cargo to the harbor.');
-    assert(total() < size, `Cycle ${cycles + 1} made no progress`);
-    size = total();
-    cycles++;
-    context = g.context();
+test('Smart Summary never sends an already compressed card for secondary compression', () => {
+  const g = shortStoryWithSummaries(4200, 120, {compressed: true, repetitions: 12});
+  const original = g.cards.filter(card => card.type === 'Story Summary');
+  for (let i = 0; i < 6; i++) {
+    const context = g.context(summaryOverflow);
+    assert(context.length <= 4200);
+    assert.doesNotMatch(context, /# Story Summary to Compress/);
+    g.output('The ship remains at anchor.');
   }
-  assert(cycles > 5 && cycles < 100);
-  t.diagnostic(`${cycles} cycles; summary text ${initialSize} → ${size} characters; final context ${context.length}/${maxChars}`);
-  assert(context.length <= maxChars);
-  assert(!context.includes('# Story Summary to Compress'));
-  const parts = g.cards.filter(c => c.type === 'Story Summary').map(c => {
-    assert.match(c.title, /Compressed Story Summary$/);
-    return Number(c.title.match(/^Part (\d+)/)[1]);
-  }).sort((a,b) => a-b);
-  assert.deepEqual(parts, Array.from({length: parts.length}, (_, i) => i + 1));
+  assert.deepEqual(g.cards.filter(card => card.type === 'Story Summary'), original);
 });
 
-test('review: an oversized summary remains intact while later fitting cards can be consolidated', () => {
-  const g = shortStoryWithSummaries(3600, 8, {compressed: true, repetitions: 12});
-  const large = g.name('Part 2 - Compressed Story Summary');
-  large.entry = 'Unusually long existing summary. '.repeat(160);
-  const largeId = large.id;
-  const original = large.entry;
-  const context = g.context();
-  assert.match(context, /# Story Summary to Compress/);
+test('Smart Summary preserves an oversized source when its full entry cannot be sent', () => {
+  const g = shortStoryWithSummaries(3600, 8, {repetitions: 12});
+  g.name('Part 1 - Story Summary').entry = 'Unusually long existing summary. '.repeat(160);
+  const original = g.cards.filter(card => card.type === 'Story Summary').map(card => ({...card}));
+  const context = g.context(summaryOverflow);
+  assert.doesNotMatch(context, /# Story Summary to Compress/);
   assert(context.length <= 3600);
-  assert(!g.state.toolbox.pendingSummaryBatch.some(c => c.id === largeId));
-  g.output('After the storm, the ship delivered supplies.');
-  assert.equal(g.cards.find(c => c.id === largeId).entry, original);
+  assert.deepEqual(g.cards.filter(card => card.type === 'Story Summary'), original);
 });
 
 test('review: a tiny context keeps recent narration and leaves oversized saved summaries intact', () => {
@@ -1076,13 +1172,13 @@ test('review: disabled second-order summarization still obeys the budget and pre
 
 test('review: changed sources or a result without space savings never replace source cards', () => {
   const g = shortStoryWithSummaries(3700, 6);
-  assert.match(g.context(), /# Story Summary to Compress/);
+  assert.match(g.context(summaryOverflow), /# Story Summary to Compress/);
   const firstId = g.state.toolbox.pendingSummaryBatch[0].id;
   g.cards.find(c => c.id === firstId).entry += ' Changed manually.';
   assert.match(g.output('A ship arrived.'), /source summaries changed/);
   assert.equal(g.cards.filter(c => c.type === 'Story Summary').length, 6);
   assert.match(g.cards.find(c => c.id === firstId).entry, /Changed manually/);
-  assert.match(g.context(), /# Story Summary to Compress/);
+  assert.match(g.context(summaryOverflow), /# Story Summary to Compress/);
   const response = 'This is deliberately longer than the selected summaries. '.repeat(100);
   assert.match(g.output(response), /did not shorten/);
   assert.equal(g.cards.filter(c => c.type === 'Story Summary').length, 6);
@@ -1122,7 +1218,7 @@ test('review: free-form model triggers remain supported and old control lines ca
 
 test('review: abandoned compression cannot intercept the next tool response', () => {
   const g = shortStoryWithSummaries(4200, 9);
-  assert.match(g.context(), /# Story Summary to Compress/);
+  assert.match(g.context(summaryOverflow), /# Story Summary to Compress/);
   const [, context, output] = g.turn(':ideas', '1. Wait.\n2. Leave.\n3. Ask.\n4. Rest.');
   assert.match(context, /Choose Your Own Adventure Choice Writer/);
   assert.match(output, /1\. Wait\./);
@@ -1463,7 +1559,7 @@ test('calendar: tight ordinary/tool context counts date before trimming and keep
 test('calendar: Smart Summary stays within its budget and its model prompt receives no current-date overlay', () => {
   const g = shortStoryWithSummaries(4200, 15);
   setCalendarEnabled(g, true);
-  const ctx = g.context();
+  const ctx = g.context(summaryOverflow);
   assert(ctx.length <= 4200);
   assert.match(ctx, /# Story Summary to Compress/);
   assert.match(ctx, /## Your highest priority goal/);

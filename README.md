@@ -7,7 +7,7 @@ A modified edition of [FaraC’s Toolbox v3.34](https://github.com/FaraC-scripts
 - Colon commands for story ideas, scene changes, card generation, character thoughts, and other Toolbox tools.
 - Ideas generates four suggestions. Choose an existing suggestion with `:1` through `:4`.
 - Card generation supports Story Cards, Prompt Cards, free-form entries, and 14 editable templates. Retry and edits to generated output preserve card format and field changes.
-- Smart Context manages Prompt Card order and visibility. Smart Summary can compress earlier story text and consolidate existing summaries within the context budget.
+- Smart Context manages Prompt Card order and visibility. Smart Summary follows the v3.34 compression order and keeps already compressed summaries out of new compression batches.
 - Supports recurring tool commands, Universal Generator placeholders, and Dynamic Opening.
 - Simple Calendar tracks the date and Northern Hemisphere seasons. It supports time skips, confirmation, undo, and manual editing of the date and era. The bundled calendar engine is disabled by default.
 - With Optimized Context on, help, the tool list, card relationships, existing Ideas choices, and calendar utilities remain available. Context-dependent tools resume automatically when it is off.

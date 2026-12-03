@@ -96,7 +96,9 @@ Prompt Cards включаются в контекст через **Prompt Load O
 | Prompt Load/Unload Notifications | `false` |
 | Reminder Text | `false` |
 
-Smart Summary создаёт карточки сводок на **Continue** при переполнении контекста. В общий лимит входят и накопленные сводки. Если они заполняют окно, **Summary Summarization** может объединить несколько сводок, включая ранее сжатые. При слишком малом окне в контекст попадают поместившиеся сводки и недавняя история, а все сохранённые карточки остаются доступны. Для Smart Summary используйте один механизм сжатия. В конфигурации Toolbox встроенный Auto Summarization AI Dungeon следует отключить. При включении AI Card Management модель может управлять загрузкой Prompt Cards через **Prompt Load Order**. [Настройки оригинального Toolbox](https://github.com/FaraC-scripts/Toolbox/blob/b75a455261b234e4958f1f33999a9a6518aec115/README.md#smart-context)
+Smart Summary проверяет переполнение на **Continue** до добавления накопленных сводок. Если набрался достаточный объём несжатой истории, Toolbox сначала суммирует её. При меньшем объёме **Summary Summarization** может объединить обычные **Story Summary**, достигшие порога вторичной компрессии. Карточки **Compressed Story Summary** используются как справка и исключены из повторного сжатия. Если вторичная компрессия не подходит, Toolbox проверяет запасной запуск первичной по правилам v3.34, включая интервал в пять действий **Continue** для коротких фрагментов.
+
+Если накопленные сводки занимают слишком много места, Toolbox добавляет помещающиеся карточки и отдаёт приоритет несуммированному повествованию. Отключите встроенный Auto Summarization AI Dungeon при использовании Smart Summary. При включении AI Card Management модель может управлять загрузкой Prompt Cards через **Prompt Load Order**. [Настройки оригинального Toolbox](https://github.com/FaraC-scripts/Toolbox/blob/b75a455261b234e4958f1f33999a9a6518aec115/README.md#smart-context)
 
 ### Prompt Load Order
 

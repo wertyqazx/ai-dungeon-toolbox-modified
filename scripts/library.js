@@ -2015,11 +2015,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     let [cards, nonCards] = getNormalStoryCards(Settings.getValue("Context", "Advanced Personification"), freshScene);
 
     const compressionEnabled = Settings.getValue("Context", "Improved Story Summarization");
-    const lines = freshScene ? [] : getFilteredLinesFromHistory(!compressionEnabled);
+    const positions = compressionEnabled ? [] : null;
+    const lines = freshScene ? [] : getFilteredLinesFromHistory(!compressionEnabled, positions);
     const prompt = command?.prompt();
     const summaries = getSummaryCards();
     const lastCompressedLineIndex = compressionEnabled 
-      ? getLastCompressedLineIndex(lines, summaries.at(-1))
+      ? getLastCompressedLineIndex(lines, positions, summaries.at(-1))
       : -1;
     const firstUncompressed = lastCompressedLineIndex + 1;
     const breakPoint = Math.max(firstUncompressed, getBreakPoint(lines, lines.length));
@@ -2047,6 +2048,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
 
     if (boundaryMarkers) finalLines.push("[story begins here]");
 
+    const olderStoryStart = finalLines.length;
     finalLines.push(...lines.slice(firstUncompressed, breakPoint));
 
     finalLines.push("");
@@ -2120,67 +2122,69 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     }
 
     if (calendarContext) finalLines.push("", calendarContext);
-    const context = joinContextLines(finalLines);
-    const summary = formatSummary(summaries);
-    const summaryPrefix = boundaryMarkers ? "[story summary begins here]\n\n" : "";
-    const summarySection = summary ? summaryPrefix + summary + "\n\n" : "";
     const maxChars = state.toolbox.maxChars;
-    const overflow = context.length + summarySection.length - maxChars;
+    // v3.34 measures the narrative context before inserting saved summaries.
+    const margin = maxChars - finalLines.reduce((size, line) => size + line.length + 1, 0);
     state.toolbox.hideCards = false;
 
     let compressionPrompt;
-    if (overflow > 0 && compressionEnabled && !command && !calendarAction && history.at(-1)?.type === "continue") {
+    if (compressionEnabled && margin <= 0 && !command && !calendarAction && history.at(-1)?.type === "continue") {
       const minCompressionSize = getCompressionSize() * 0.66;
       const compressible = lines.slice(firstUncompressed, breakPoint);
-      let size = compressible.reduce((sum, line) => sum + line.length + 1, 0);
-      const preferStory = context.length > maxChars && summarySection.length < maxChars;
-      if (preferStory && size > minCompressionSize) {
-        compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, summaries);
-      }
-      if (!compressionPrompt && summaries.length && Settings.getValue("Context", "Summary Summarization")) {
+      let size = compressible.reduce((sum, line) => sum + line.length, 0);
+      if (size > minCompressionSize) {
+        compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, positions, summaries);
+      } else {
         const uncompressed = summaries.filter(card => !isCompressedSummary(card));
-        const compressed = summaries.filter(isCompressedSummary);
-        const summarySpace = Math.max(0, maxChars - context.length - summaryPrefix.length - 2);
-        const minSize = getSecondOrderCompressionSize() * 0.5;
-        const rawSize = formatSummary(uncompressed).length;
-        const compressedSize = formatSummary(compressed).length;
-        if (rawSize >= minSize || summary.length > summarySpace) {
-          const preferUncompressed = rawSize >= minSize && compressedSize <= summarySpace;
-          compressionPrompt = getSecondOrderCompressionPrompt(preferUncompressed ? uncompressed : summaries, summaries, minSize);
-          if (!compressionPrompt && preferUncompressed && compressed.length) {
-            compressionPrompt = getSecondOrderCompressionPrompt(summaries, summaries, minSize);
+        if (Settings.getValue("Context", "Summary Summarization")
+            && formatSummary(uncompressed, true).length >= getSecondOrderCompressionSize() * 0.5) {
+          compressionPrompt = getSecondOrderCompressionPrompt(summaries);
+        } else {
+          const keep = Math.ceil(Settings.getValue("Context", "Prompt Depth") / 2);
+          for (let point = breakPoint; size < minCompressionSize && point < lines.length - keep; point++) {
+            compressible.push(lines[point]);
+            size += lines[point].length;
           }
-        }
-      }
-      if (!compressionPrompt && !preferStory && size > minCompressionSize) {
-        compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, summaries);
-      }
-      if (!compressionPrompt) {
-        const keep = Math.ceil(Settings.getValue("Context", "Prompt Depth") / 2);
-        let point = breakPoint;
-        while (size < minCompressionSize && point < lines.length - keep) {
-          compressible.push(lines[point]);
-          size += lines[point].length + 1;
-          point++;
-        }
-        if (size > minCompressionSize || continueCount() - 5 >= (state.toolbox.lastForcedCompression ?? -5)) {
-          compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, summaries);
-          if (compressionPrompt) state.toolbox.lastForcedCompression = continueCount();
+          if (size > minCompressionSize || continueCount() - 5 >= (state.toolbox.lastForcedCompression ?? -5)) {
+            compressionPrompt = getCompressionPrompt(firstUncompressed, compressible, positions, summaries);
+            if (compressionPrompt) state.toolbox.lastForcedCompression = continueCount();
+          }
         }
       }
     }
 
     if (compressionPrompt) {
       globalThis.text = compressionPrompt;
-    } else if (overflow > 0) {
-      const recentSize = joinContextLines(finalLines.slice(recentStart)).length;
-      const budget = Math.max(0, maxChars - recentSize - summaryPrefix.length - 2);
-      const fittingSummary = getSummaryTail(summaries, budget);
-      const prefix = fittingSummary ? summaryPrefix + fittingSummary + "\n\n" : "";
-      const storyBudget = Math.max(0, maxChars - prefix.length);
-      globalThis.text = prefix + (storyBudget ? context.slice(-storyBudget) : "");
     } else {
-      globalThis.text = summarySection + context;
+      const context = joinContextLines(finalLines);
+      const summary = formatSummary(summaries);
+      const summaryPrefix = boundaryMarkers ? "[story summary begins here]\n\n" : "";
+      const summarySection = summary ? summaryPrefix + summary + "\n\n" : "";
+
+      let rendered = summarySection + context;
+      if (summarySection && compressionEnabled) {
+        // In v3.34 the summary sits before the newest whole context lines with a 200-character reserve.
+        let remaining = maxChars - summarySection.length - 200;
+        let start = finalLines.length;
+        while (start > 0 && remaining >= finalLines[start - 1].length) {
+          remaining -= finalLines[--start].length;
+        }
+        const keepsUncompressedStory = start <= olderStoryStart || breakPoint === firstUncompressed;
+        if (start > 0 && start < finalLines.length && start <= recentStart && keepsUncompressedStory) {
+          const storyMarker = boundaryMarkers ? "[story begins here]\n" : "";
+          rendered = summarySection + storyMarker + joinContextLines(finalLines.slice(start));
+        }
+      }
+      if (rendered.length > maxChars) {
+        const recentSize = joinContextLines(finalLines.slice(recentStart)).length;
+        const protectedSize = compressionEnabled && context.length <= maxChars ? context.length : recentSize;
+        const budget = Math.max(0, maxChars - protectedSize - summaryPrefix.length - 2);
+        const fittingSummary = getSummaryTail(summaries, budget);
+        const prefix = fittingSummary ? summaryPrefix + fittingSummary + "\n\n" : "";
+        const storyBudget = Math.max(0, maxChars - prefix.length);
+        rendered = prefix + (storyBudget ? context.slice(-storyBudget) : "");
+      }
+      globalThis.text = rendered;
     }
 
     assessAvailableContext();
@@ -2238,13 +2242,35 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     return lines.join("\n").replace(/\n{3,}/g, "\n\n");
   }
 
-  function getLastCompressedLineIndex(lines, card) {
-    const endLine = card?.description?.split("\n").find(l => l.startsWith("Ending Line: "))
+  function getLastCompressedLineIndex(lines, positions, card) {
+    const endLine = card?.description?.split("\n").find(line => line.startsWith("Ending Line: "))
       ?.slice("Ending Line: ".length).trimEnd();
     if (!endLine) return -1;
+
+    const endingPosition = getSummaryEndingPosition(card);
+    if (endingPosition) {
+      // A sliding history window changes relative line indices. A repeated line may appear on a later turn.
+      const [action, offset] = endingPosition;
+      const exact = positions.findIndex(([turn, line], i) =>
+        turn === action && line === offset && lines[i].trimEnd() === endLine);
+      if (exact >= 0) return exact;
+      const sameAction = positions.flatMap(([turn], i) => turn === action && lines[i].trimEnd() === endLine ? [i] : []);
+      return sameAction.length === 1 ? sameAction[0] : -1;
+    }
+
     const endingIndex = getSummaryEndingIndex(card);
     if (lines[endingIndex]?.trimEnd() === endLine) return endingIndex;
     return lines.findIndex(line => line.trimEnd() === endLine);
+  }
+
+  function getSummaryEndingPosition(card) {
+    const match = card?.description?.match(/^Ending Action: (\d+), Line: (\d+)$/m);
+    return match && [Number(match[1]), Number(match[2])];
+  }
+
+  function formatSummaryEnding(index, position) {
+    const lineIndex = Number.isInteger(index) ? "\nEnding Index: " + index : "";
+    return lineIndex + (position ? "\nEnding Action: " + position[0] + ", Line: " + position[1] : "");
   }
 
   function getSummaryEndingIndex(card) {
@@ -2266,8 +2292,9 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
       .sort((a, b) => getPartNumberFromCard(a) - getPartNumberFromCard(b));
   }
 
-  function formatSummary(cards) {
-    return cards.map(card => card.entry.trim()).join("\n\n");
+  function formatSummary(cards, trailingBreak = false) {
+    const summary = cards.map(card => card.entry.trim()).join("\n\n");
+    return summary && trailingBreak ? summary + "\n\n" : summary;
   }
 
   function getSummaryTail(cards, budget) {
@@ -2305,67 +2332,63 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     return Math.max(0, Math.min(Tool.OUTPUT_SIZE*1.33*4.95*compressionRatio, state.toolbox.maxChars - 750));
   }
 
-  function getCompressionPrompt(startingIndex, compressibleContext, summaries) {
+  function getCompressionPrompt(startingIndex, compressibleContext, positions, summaries) {
     const compressionRatio = Settings.getValue("Context", "Compression Ratio");
     if (compressionRatio <= 0) return null;
-    const limit = Math.min(getCompressionSize(), state.toolbox.maxChars - renderStoryCompression("", "", compressionRatio).length);
+    const target = getCompressionSize();
     const selected = [];
     let size = 0;
-    let endingIndex;
-
-    for (let i = 0; i < compressibleContext.length; i++) {
-      const line = compressibleContext[i];
-      size += line.length + (selected.length ? 1 : 0);
-      if (size > limit) break;
+    for (const line of compressibleContext) {
+      if (size + line.length > target) break;
+      size += line.length;
       selected.push(line);
-      if (line.trim()) endingIndex = i;
     }
-    if (endingIndex === undefined) return null;
-    const source = selected.slice(0, endingIndex + 1).join("\n");
-    const render = earlier => renderStoryCompression(source, earlier, compressionRatio);
-    if (render("").length > state.toolbox.maxChars) return null;
+
+    const render = earlier => renderStoryCompression(selected, earlier, compressionRatio);
+    // Keep source lines whole if separators and instructions exceed the API budget.
+    let overflow = render("").length - state.toolbox.maxChars;
+    while (selected.length && overflow > 0) overflow -= selected.pop().length + 1;
+    const endingIndex = selected.findLastIndex(line => line.trim());
+    if (endingIndex < 0) return null;
 
     state.toolbox.latestCompressionStartLine = selected.find(line => line.trim());
     state.toolbox.latestCompressionEndLine = selected[endingIndex];
     state.toolbox.latestCompressionEndingIndex = startingIndex + endingIndex;
+    state.toolbox.latestCompressionEndingPosition = positions[startingIndex + endingIndex];
     state.toolbox.wasCompressionPrompted = true;
     return addPreviousSummaries(render, summaries);
   }
 
-  function getSecondOrderCompressionPrompt(candidates, summaries, minSize) {
+  function getSecondOrderCompressionPrompt(summaries) {
     const compressionRatio = Settings.getValue("Context", "Second-Order Compression Ratio");
     if (compressionRatio <= 0) return null;
-    const limit = Math.min(getSecondOrderCompressionSize(), state.toolbox.maxChars - renderSummaryCompression("", "", compressionRatio).length);
-    const positions = new Map(summaries.map((card, index) => [card.id, index]));
+    const target = getSecondOrderCompressionSize();
+    const first = summaries.findIndex(card => !isCompressedSummary(card));
+    if (first < 0) return null;
     const selected = [];
     let size = 0;
-    for (const card of candidates) {
-      const entry = card.entry.trim();
-      if (selected.length && (size + entry.length + 2 > limit
-          || positions.get(card.id) !== positions.get(selected.at(-1).id) + 1)) {
-        if (selected.length > 1 || size >= minSize) break;
-        selected.length = 0;
-        size = 0;
-      }
-      if (entry.length > limit) continue;
-      size += entry.length + (selected.length ? 2 : 0);
+    for (const card of summaries.slice(first)) {
+      // Interrupted sequences can exist in older saves. Keep their narrative ranges separate.
+      if (isCompressedSummary(card)) break;
       selected.push(card);
+      if (renderSummaryCompression(selected.map(source => source.entry), "", compressionRatio).length > state.toolbox.maxChars) {
+        selected.pop();
+        break;
+      }
+      size += card.entry.length;
+      if (size > target) break;
     }
-    if (!selected.length || (selected.length === 1 && size < minSize)) return null;
-    const source = formatSummary(selected);
-    const render = earlier => renderSummaryCompression(source, earlier, compressionRatio);
-    if (render("").length > state.toolbox.maxChars) return null;
+    if (!selected.length) return null;
 
-    // Only replace source cards that were sent in full and still match.
-    state.toolbox.pendingSummaryBatch = selected.map(card => ({id: card.id, entry: card.entry}));
+    state.toolbox.pendingSummaryBatch = selected.map(({ id, entry, description }) => ({ id, entry, description }));
     state.toolbox.wasSecondOrderCompressionPrompted = true;
-    const earlier = summaries.slice(0, positions.get(selected[0].id)).filter(isCompressedSummary);
-    return addPreviousSummaries(render, earlier);
+    const render = earlier => renderSummaryCompression(selected.map(card => card.entry), earlier, compressionRatio);
+    return addPreviousSummaries(render, summaries.filter(isCompressedSummary));
   }
 
   function renderStoryCompression(source, summary, compressionRatio) {
     const wordCount = getWordCount(source);
-    const wordTarget = Math.max(1, Math.round((wordCount/compressionRatio)/5)*5);
+    const wordTarget = Math.round((wordCount/compressionRatio)/5)*5;
     return `
 ${summary 
   ? `# Previous Story Summaries
@@ -2375,7 +2398,7 @@ ${summary.trim()}
 `
   : ``
 }# Story to Summarize
-${source}
+${source.join("\n")}
 
 # Summarization Instructions
 ## You are to create a succinct summary of the story paragraphs above, creating a complete and factual account of events.
@@ -2390,7 +2413,7 @@ ${source}
 
   function renderSummaryCompression(source, summary, compressionRatio) {
     const wordCount = getWordCount(source);
-    const wordTarget = Math.max(1, Math.round((wordCount/compressionRatio)/5)*5);
+    const wordTarget = Math.round((wordCount/compressionRatio)/5)*5;
     return `
 ${summary 
   ? `
@@ -2401,7 +2424,7 @@ ${summary.trim()}
 `
   : ``
 }# Story Summary to Compress
-${source}
+${source.join("\n")}
 
 # Summary Compression Instructions
 ## You are to compress the story summary above, reducing it to the most condensed version possible while still maintaining an accurate account of events.
@@ -2431,8 +2454,7 @@ ${source}
 
 Starting Line: ${state.toolbox.latestCompressionStartLine}
 
-Ending Line: ${state.toolbox.latestCompressionEndLine}
-Ending Index: ${state.toolbox.latestCompressionEndingIndex}`
+Ending Line: ${state.toolbox.latestCompressionEndLine}${formatSummaryEnding(state.toolbox.latestCompressionEndingIndex, state.toolbox.latestCompressionEndingPosition)}`
     );
 
     globalThis.text = `${getBuffer()}${Settings.getValue("Tool", "Reminder Text") 
@@ -2458,7 +2480,8 @@ Ending Index: ${state.toolbox.latestCompressionEndingIndex}`
     const firstIndex = summaries.findIndex(card => card.id === batch[0].id);
     const selected = firstIndex < 0 ? [] : summaries.slice(firstIndex, firstIndex + batch.length);
     if (selected.length !== batch.length || selected.some((card, index) =>
-      card.id !== batch[index].id || card.entry !== batch[index].entry)) {
+      card.id !== batch[index].id || card.entry !== batch[index].entry
+        || card.description !== batch[index].description || isCompressedSummary(card))) {
       return clearCompressionOutput("The source summaries changed. Retry to generate a new summary.");
     }
     if (text.length >= formatSummary(selected).length) {
@@ -2482,7 +2505,7 @@ Ending Index: ${state.toolbox.latestCompressionEndingIndex}`
 
 Starting Line: ${startingLine}
 
-Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " + endingIndex : ""}`
+Ending Line: ${endingLine}${formatSummaryEnding(endingIndex, getSummaryEndingPosition(last))}`
     );
 
     for (const source of selected) removeCard(null, null, source.id);
@@ -2515,6 +2538,7 @@ Ending Line: ${endingLine}${Number.isInteger(endingIndex) ? "\nEnding Index: " +
     state.toolbox.latestCompressionStartLine = null;
     state.toolbox.latestCompressionEndLine = null;
     state.toolbox.latestCompressionEndingIndex = null;
+    state.toolbox.latestCompressionEndingPosition = null;
     state.toolbox.pendingSummaryBatch = null;
     state.toolbox.wasCompressionPrompted = false;
     state.toolbox.wasSecondOrderCompressionPrompted = false;
@@ -4470,7 +4494,8 @@ ${storyCards
     return Math.max(lines.length - 1 - point, 0);
   }
 
-  function getFilteredLinesFromHistory(filterBySum = true, start = 0, additionalFilters = [], hideCards){
+  function getFilteredLinesFromHistory(filterBySum, positions) {
+    let start = 0;
     let idx = 0;
     let sum = 0;
     if (filterBySum) {
@@ -4482,7 +4507,7 @@ ${storyCards
     }
     start = Math.max(start, idx - 10);
 
-    const filters = [...state.toolbox.basicFilters, "Recent Story:", ...getFilters(), ...additionalFilters];
+    const filters = [...state.toolbox.basicFilters, "Recent Story:", ...getFilters()];
     const sceneInstructionFadeDistance = Settings.getValue("Tool", "Scene Instruction Fade");
 
     let sceneInstructionFadePoint = history.length - 1;
@@ -4496,9 +4521,8 @@ ${storyCards
         }
       }
   }
-    return [
-    ...history
-      .slice(start)
+    const firstAction = Math.max(0, totalActionCount() - history.length);
+    return history.slice(start)
       .map((h, i) => {
         const previous = h.type === "continue" ? history[start + i - 1]?.text : "";
         const storyText = calendarStoryText(h.text, previous);
@@ -4522,18 +4546,16 @@ ${storyCards
         }
         return storyText;
       })
-      .reduce((acc, t, i) => {
-        if (start + i < sceneInstructionFadePoint) {
-          acc.push(...t.split("\n").filter(l => !l.trim().startsWith("[Scene instructions:")));
-        } else {
-          acc.push(...t.split("\n"));
-        }
-        return acc;
-      }, [])
-      .filter((l, i, arr) => {
-        return !filters.some(f => l.trim().startsWith(f));
-      })
-    ];
+      .flatMap((text, i) => {
+        const action = start + i;
+        return text.split("\n").filter((line, offset) => {
+          const trimmed = line.trim();
+          if (action < sceneInstructionFadePoint && trimmed.startsWith("[Scene instructions:")) return false;
+          if (filters.some(prefix => trimmed.startsWith(prefix))) return false;
+          positions?.push([firstAction + action, offset]);
+          return true;
+        });
+      });
   }
 
   function continueCount() {
