@@ -617,15 +617,19 @@ test('Protagonist change activates on the next turn without repeating the title 
   g.add({title: '🧍 Mara - Character (Protagonist)', type: 'Prompt - Character', entry: '> Name: Mara'});
   g.add({title: '🧍 Quinn - Character (Supporting Character)', type: 'Prompt - Character', entry: '> Name: Quinn'});
   const [input, ctx, out] = g.turn(':p Quinn', 'Quinn opens the window.');
+  const notice = protagonistChangeLine('Mara', 'Quinn');
   assert.match(input, /👤 Protagonist: Quinn/);
   assert.match(ctx, /protagonist is now Quinn/);
-  assert.equal(out, visibility + 'Y\nQuinn opens the window.\n\n');
+  assert(ctx.includes(notice));
+  assert.equal(out, notice + '\n' + visibility + 'Y\nQuinn opens the window.\n\n');
   g.context();
   assert(g.name('🧍 Quinn - Character (Protagonist)'));
   assert(g.name('🧍 Mara - Character (Supporting Character)'));
 });
 
 const perspectiveLine = name => "The story is told from " + name + "'s perspective.";
+const protagonistChangeLine = (from, to) =>
+  `[The protagonist has changed from ${from} to ${to}. Continue the story from ${to}'s perspective.]`;
 
 test('Core Instructions use the complete protagonist name independently of both instruction settings', () => {
   const g = makeGame().init();
@@ -650,7 +654,7 @@ test('Core Instructions use the complete protagonist name independently of both 
   assert.equal(g.context(input), input);
 });
 
-test('Protagonist uses the target full name immediately and requests the opening transition once', () => {
+test('Protagonist prompts and saves the full-name switch once, including after Retry', () => {
   const g = makeGame().init();
   const oldName = 'Mara Elara Vale';
   const newName = 'Quinn Imani (Red) O’Rourke';
@@ -659,25 +663,43 @@ test('Protagonist uses the target full name immediately and requests the opening
     entry: '{\n' + newName + ' - Character (Navigator)\nName: Quinn\n}'});
   g.add({title: '🎨 Style', type: 'Prompt - Story', entry: '> Perspective: Third-person\n> Tense: Past'});
   const opening = 'Quinn caught the bell’s last vibration as the ship slid past the dock.';
+  const notice = protagonistChangeLine(oldName, newName);
   const [, context, output] = g.turn(':protagonist Quinn', opening);
   assert(context.includes(perspectiveLine(newName)));
   assert(!context.includes(perspectiveLine(oldName)));
+  assert.equal(context.split(notice).length - 1, 1);
   assert.equal(context.split('In the first sentence of the narrative').length - 1, 1);
   assert.match(context, /Continue naturally from the last event in chronological order/);
   assert(context.includes('Address ' + newName + ' in third-person. Continue writing the story in past tense.'));
-  assert.equal(output, visibility + 'Y\n' + opening + '\n\n');
+  assert.equal(output, notice + '\n' + visibility + 'Y\n' + opening + '\n\n');
+  assert.equal(g.context().split(notice).length - 1, 1);
 
-  const [retry] = g.retry('Quinn heard the last ring over the water.');
+  const retryOpening = 'Quinn heard the last ring over the water.';
+  const [retry, retryOutput] = g.retry(notice + '\n' + notice + '\n' + retryOpening);
   assert(retry.includes(perspectiveLine(newName)));
   assert.match(retry, /In the first sentence of the narrative/);
+  assert.equal(retry.split(notice).length - 1, 1);
+  assert.equal(retryOutput, notice + '\n' + visibility + 'Y\n' + retryOpening + '\n\n');
+  assert.equal(g.history.map(action => action.text).join('\n').split(notice).length - 1, 1);
   const continued = g.context();
   assert(continued.includes(perspectiveLine(newName)));
   assert.doesNotMatch(continued, /In the first sentence of the narrative/);
+  assert.equal(continued.split(notice).length - 1, 1);
+  assert(continued.indexOf('A bell rings at the harbor.') < continued.indexOf(notice));
+  assert(continued.indexOf(notice) < continued.indexOf(retryOpening));
   const card = g.name(newName + ' - Character (Protagonist)');
   assert.equal(card.entry.split('\n')[1], card.title);
-  const [, same] = g.turn(':protagonist Quinn', 'Quinn checked the ropes.');
+  const [, same, sameOutput] = g.turn(':protagonist Quinn', 'Quinn checked the ropes.');
   assert(same.includes(perspectiveLine(newName)));
   assert.doesNotMatch(same, /In the first sentence of the narrative/);
+  assert.equal(same.split(notice).length - 1, 1);
+  assert.equal(sameOutput, visibility + 'Y\nQuinn checked the ropes.\n\n');
+
+  const returnNotice = protagonistChangeLine(newName, oldName);
+  const [, returnContext, returnOutput] = g.turn(':p Mara', 'Mara watched the ropes tighten.');
+  assert(returnContext.includes(perspectiveLine(oldName)));
+  assert(returnContext.includes(returnNotice));
+  assert(returnOutput.startsWith(returnNotice + '\n'));
 });
 
 test('a random Protagonist command keeps its selected card through Retry and later turns', () => {
@@ -687,9 +709,11 @@ test('a random Protagonist command keeps its selected card through Retry and lat
   for (const name of names) {
     g.add({title: name + ' - Character (Supporting Character)', type: 'Prompt - Character', entry: '> Name: ' + name});
   }
-  const [, first] = g.turn(':p random', 'The new viewpoint opened on the deck.');
+  const [, first, firstOutput] = g.turn(':p random', 'The new viewpoint opened on the deck.');
   const selected = names.find(name => first.includes(perspectiveLine(name)));
   assert(selected);
+  assert.doesNotMatch(first, /The protagonist has changed from/);
+  assert.doesNotMatch(firstOutput, /The protagonist has changed from/);
   const [retry] = g.retry('The scene resumed at the wheel.');
   assert(retry.includes(perspectiveLine(selected)));
   assert(g.context().includes(perspectiveLine(selected)));

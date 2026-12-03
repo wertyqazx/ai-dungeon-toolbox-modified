@@ -69,7 +69,11 @@ Prompt Cards включаются в контекст через **Prompt Load O
 
 В шаблоне **Character** значение `Role` становится подтипом в названии обеих разновидностей карточек. Например, `Role: Protagonist` даёт `Mara - Character (Protagonist)`, а `Role: Keeper of the Lighthouse` даёт `Mara - Character (Keeper of the Lighthouse)`. Роль хранится в названии, без отдельного поля в Entry. Её можно изменить в исходном ответе команды `:card`. Toolbox распознаёт подтип `Protagonist` при определении текущего героя. Команда `:protagonist` назначает этот подтип выбранному персонажу.
 
-При обычной генерации Toolbox добавляет в **Core Instructions** строку вида `The story is told from Mara Elara Vale's perspective.` Полное имя берётся из названия карточки `Mara Elara Vale - Character (Protagonist)`. Правило действует при отключённых Default Instructions и Basic Personification. На ходе смены героя `:protagonist` модель получает разовое указание ясно показать его перспективу в первом предложении и продолжить с последнего события. Грамматическое лицо и время берутся из прежних настроек **Style**. Правило применяется к повествовательному контексту.
+При обычной генерации Toolbox добавляет в **Core Instructions** строку вида `The story is told from Mara Elara Vale's perspective.` Полное имя берётся из названия карточки `Mara Elara Vale - Character (Protagonist)`. Правило действует при отключённых Default Instructions и Basic Personification. При смене одного героя на другого через `:protagonist` (`:p`) Toolbox передаёт модели уведомление с двумя полными именами и сам вставляет его в начало сохранённого ответа.
+
+`[The protagonist has changed from Mara Elara Vale to Quinn Imani Gray. Continue the story from Quinn Imani Gray's perspective.]`
+
+Уведомление остаётся в истории и включается в последующий контекст вместе с ответом. Retry заменяет ответ, сохраняя одну строку о смене героя. Модель получает указание показать новую перспективу в первом предложении и продолжить с последнего события. Грамматическое лицо и время берутся из **Style**.
 
 ### Редактирование и создание шаблонов
 

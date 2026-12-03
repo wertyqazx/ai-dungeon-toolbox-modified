@@ -1221,10 +1221,12 @@ ${`Multi-line text block. One or more paragraphs summarizing events, starting wh
             (o,r,selection) => {
               const [perspective, tense] = getPerspectiveAndTense();
               const name = selection?.name ?? r;
+              const notice = selection?.notice ? `${selection.notice}\n` : "";
               const transition = selection?.changed
                 ? `The story's protagonist is now ${name}. In the first sentence of the narrative, make the shift to ${name}'s perspective explicit through what they see, hear, or experience. Continue naturally from the last event in chronological order. `
                 : "";
-              return `\n---\n[${transition}Address ${name} in ${perspective}. Continue writing the story in ${tense}.]\n`;
+              const narrationOnly = notice ? "The switch notice is added by the script. Write the narrative only. " : "";
+              return `\n---\n${notice}[${narrationOnly}${transition}Address ${name} in ${perspective}. Continue writing the story in ${tense}.]\n`;
             },
             STANDARD_OUTPUT_FORMATTING,
             setProtagonist
@@ -2252,21 +2254,18 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
 
     if (!["Card", "Update"].includes(command?.tool.name)) manageDynamicPromptLoadingOutput();
 
-    const parsedOutput = ["Card", "Update"].includes(command?.tool.name) ? globalThis.text : parseRawOutput(globalThis.text);
-
+    let notice = "";
     const pendingSwitch = state.toolbox.pendingProtagonistSwitch;
     if (command?.tool.name === "Protagonist" && pendingSwitch?.request === command.request.toLowerCase()
         && pendingSwitch.outputIndex === totalActionCount()) {
       state.toolbox.lastProtagonistSwitch = pendingSwitch;
+      if (pendingSwitch.notice && getCard(null, null, pendingSwitch.cardId)) notice = pendingSwitch.notice;
     }
 
+    const rawOutput = notice ? globalThis.text.replaceAll(notice, "") : globalThis.text;
+    const parsedOutput = ["Card", "Update"].includes(command?.tool.name) ? rawOutput : parseRawOutput(rawOutput);
     const commandOutput = command?.formatOutput(parsedOutput, command);
-
-    const text = commandOutput
-      ? commandOutput
-      : parsedOutput;
-
-    globalThis.text = text;
+    globalThis.text = notice ? `${notice}\n${commandOutput}` : commandOutput || parsedOutput;
 
     unhideCards();
 
@@ -4597,10 +4596,16 @@ ${text}`;
     const saved = pending?.request === key && pending.outputIndex === outputIndex
       && pending.cardId != null ? getCard(null, null, pending.cardId) : null;
     const card = saved ?? findProtagonistCard(key);
-    state.toolbox.pendingProtagonistSwitch = { request: key, outputIndex, cardId: card?.id };
+    // Retry can run after a later Context hook has already applied the new protagonist.
+    const previousName = saved && Object.hasOwn(pending, "previousName") ? pending.previousName : getProtagonist(null);
     const cardName = card ? getCharacterCardName(card) : null;
     const name = cardName || request;
-    return { name, cardName, changed: name.toLowerCase() !== getProtagonist(null)?.toLowerCase() };
+    const changed = name.toLowerCase() !== previousName?.toLowerCase();
+    const notice = changed && previousName && cardName
+      ? `[The protagonist has changed from ${previousName} to ${cardName}. Continue the story from ${cardName}'s perspective.]`
+      : "";
+    state.toolbox.pendingProtagonistSwitch = { request: key, outputIndex, cardId: card?.id, previousName, notice };
+    return { name, cardName, changed, notice };
   }
 
   function setProtagonist(){
