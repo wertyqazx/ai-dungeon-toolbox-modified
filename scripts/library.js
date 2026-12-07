@@ -5427,13 +5427,12 @@ function WorldCalendar(hook, inputText, localOnly) {
     return `${date.day} ${MONTHS[date.month - 1]} ${date.year} ${clock.era}`;
   };
 
-  // Meteorological seasons in the northern hemisphere, derived from the date.
-  const formatSeason = (ordinal) => {
+  const formatSeason = (ordinal, hemisphere) => {
     const { month } = ordinalToDate(ordinal);
-    if (month >= 3 && month <= 5) return "Spring";
-    if (month >= 6 && month <= 8) return "Summer";
-    if (month >= 9 && month <= 11) return "Autumn";
-    return "Winter";
+    // Meteorological seasons start in December, March, June and September.
+    const northernSeason = Math.floor((month % 12) / 3);
+    const offset = hemisphere === "South" ? 2 : 0;
+    return ["Winter", "Spring", "Summer", "Autumn"][(northernSeason + offset) % 4];
   };
 
   const startDate = isValidDate(SETTINGS.START_DATE)
@@ -5599,6 +5598,11 @@ function WorldCalendar(hook, inputText, localOnly) {
     return value;
   };
 
+  const calendarDescription = String(storyCards[findCardIndex(CALENDAR_KEY, CALENDAR_MARKER)]?.description || "");
+  const hemisphere = /^[ \t]*Hemisphere[ \t]*:[ \t]*South[ \t]*$/mi.test(calendarDescription) ? "South" : "North";
+  const seasonsEnabled = !/^[ \t]*Seasons[ \t]*:[ \t]*false[ \t]*$/mi.test(calendarDescription);
+  const currentSeason = () => seasonsEnabled ? formatSeason(clock.absoluteDay, hemisphere) : "";
+
   const parseEditableDate = (source) => {
     const value = String(source || "").trim();
     const named = value.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d+)(?:[ \t]+(.+))?$/i);
@@ -5655,14 +5659,17 @@ function WorldCalendar(hook, inputText, localOnly) {
 
   const updateCalendarCard = (enabled = true) => {
     const date = formatDate(clock.absoluteDay);
+    const season = currentSeason();
     const notes = [
       "=== SIMPLE CALENDAR SETTINGS ===",
       `Enabled: ${enabled}`,
       `Auto-Skip Limit: ${readAutoSkipLimit()} days`,
+      `Hemisphere: ${hemisphere}`,
+      `Seasons: ${seasonsEnabled}`,
       "=== END SETTINGS ===",
       "",
       "Edit the Date line in the Entry to set the current date and era.",
-      "Season is calculated automatically from the date (northern hemisphere).",
+      "Set Hemisphere to North or South. Set Seasons to false to turn off season tracking.",
       "Example: Date: 29 February 2000 AE",
       "You can use a multi-word era name. If you omit the era, the current era is kept.",
       "Enter calendar commands as Story actions. Type :help for examples.",
@@ -5671,7 +5678,7 @@ function WorldCalendar(hook, inputText, localOnly) {
     ].join("\n");
     const result = upsertCard({
       keys: CALENDAR_KEY,
-      entry: `=== EDITABLE STATE ===\nDate: ${date}\n=== END EDITABLE STATE ===\nSeason: ${formatSeason(clock.absoluteDay)}`,
+      entry: `=== EDITABLE STATE ===\nDate: ${date}\n=== END EDITABLE STATE ===` + (season ? `\nSeason: ${season}` : ""),
       type: "Settings",
       title: cardTitle,
       notes,
@@ -5892,9 +5899,11 @@ function WorldCalendar(hook, inputText, localOnly) {
       ":skip 1 year 2 months 3 days — combine units",
       ":skip night — advance to the next morning"
     ]),
-    ":date — show the current date and season",
+    ":date — show the current date and the season when enabled",
     `To edit the date or era, change the Date line in the ${cardTitle} Story Card Entry.`,
     "Example: Date: 29 February 2000 AE (omit the era to keep the current one).",
+    `In the ${cardTitle} Story Card Description, set Hemisphere: South for the Southern Hemisphere (default: North).`,
+    "Set Seasons: false to omit the season from the card Entry, date display, and AI context. Set Seasons: true to restore it.",
     localOnly ? ":no — cancel a pending skip" : ":yes / :no — confirm or cancel a pending skip",
     ":undo — revert the latest time skip within 3 actions",
     "",
@@ -5907,9 +5916,10 @@ function WorldCalendar(hook, inputText, localOnly) {
     const active = clock.active;
     const lines = [
       "-----", "<SYSTEM>", "# WORLD TIME — AUTHORITATIVE STATE",
-      `Current date: ${formatDate(clock.absoluteDay)}.`,
-      `Current season: ${formatSeason(clock.absoluteDay)}.`
+      `Current date: ${formatDate(clock.absoluteDay)}.`
     ];
+    const season = currentSeason();
+    if (season) lines.push(`Current season: ${season}.`);
     if (active?.kind === "skip") {
       lines.push(`The player advanced time from ${active.beforeLabel} to ${active.afterLabel}.`);
       if (active.skipStyle === "night") {
@@ -5931,9 +5941,11 @@ function WorldCalendar(hook, inputText, localOnly) {
 
     let output = active.message;
     switch (active.kind) {
-      case "date":
-        output = `>>> Simple Calendar\nDate: ${formatDate(clock.absoluteDay)}\nSeason: ${formatSeason(clock.absoluteDay)}`;
+      case "date": {
+        const season = currentSeason();
+        output = `>>> Simple Calendar\nDate: ${formatDate(clock.absoluteDay)}` + (season ? `\nSeason: ${season}` : "");
         break;
+      }
       case "help":
         output = helpText();
         break;

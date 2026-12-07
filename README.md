@@ -9,7 +9,7 @@ A modified edition of [FaraC’s Toolbox v3.34](https://github.com/FaraC-scripts
 - Card generation supports Story Cards, Prompt Cards, free-form entries, and 14 editable templates. Retry and edits to generated output preserve card format and field changes.
 - Smart Context manages Prompt Card order and visibility. Smart Summary follows the v3.34 compression order and keeps already compressed summaries out of new compression batches.
 - Supports recurring tool commands, Universal Generator placeholders, and Dynamic Opening.
-- Simple Calendar tracks the date and Northern Hemisphere seasons. It supports time skips, confirmation, undo, and manual editing of the date and era. The bundled calendar engine is disabled by default.
+- Simple Calendar tracks the date and can track seasons for either hemisphere. It supports time skips, confirmation, undo, and manual editing of the date and era. The bundled calendar engine is disabled by default.
 - With Optimized Context on, help, the tool list, card relationships, existing Ideas choices, and calendar utilities remain available. Context-dependent tools resume automatically when it is off.
 
 This edition replaces CYOA with Ideas and removes the original Use tool. Calendar dates advance through explicit changes. Weather, travel, events, Inner Self, and Auto-Cards are outside this bundle.
@@ -64,7 +64,7 @@ Enter calendar commands as **Story** actions.
 
 | Command | Description |
 | --- | --- |
-| `:date`, `:calendar`, `:time` | Show the current date and season. |
+| `:date`, `:calendar`, `:time` | Show the current date and the season when enabled. |
 | `:skip night` | Advance to the next morning. |
 | `:skip 5 days`, `:skip 2 weeks`, `:skip 3 months`, `:skip 1 year` | Advance by the requested duration. |
 | `:skip 1 year 2 months 3 days` | Combine units in one skip. |
@@ -85,6 +85,8 @@ Toolbox checks the saved boundaries before starting or saving a summary. It repa
 Enter `:summary repair` as a **Do** or **Say** action. The command reports repaired, archived, partially verified, and unresolved ranges through the adventure message and the script log. It updates card descriptions only. Input stops before generation, so AI Dungeon may also show its generic script-stop message. Older cards gain a fingerprint when both ends of their source can be located. If only the ending can be located, Toolbox records it and reports the limited evidence. [AI Dungeon Scripting API](https://help.aidungeon.com/faq/how-do-i-write-scripts-and-use-scripting)
 
 Edit the **Simple Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. Existing **World Calendar** cards move to **Settings** and become **Simple Calendar** when Toolbox next runs with Optimized Context off. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
+
+Set `Hemisphere: South` in the card's Description to use Southern Hemisphere seasons. The default is `Hemisphere: North`. Set `Seasons: false` to omit the season from the card Entry, date commands, and the calendar context sent to the AI. Set `Seasons: true` to restore seasons for the selected hemisphere.
 
 ### Prompt Load Order
 

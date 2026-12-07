@@ -1683,6 +1683,8 @@ test('calendar: fresh and existing adventures get a single disabled Settings car
     assert.match(card.entry, /^Season: Winter$/m);
     assert.match(card.description, /^Enabled: false$/m);
     assert.match(card.description, /^Auto-Skip Limit: 7 days$/m);
+    assert.match(card.description, /^Hemisphere: North$/m);
+    assert.match(card.description, /^Seasons: true$/m);
     assert.doesNotMatch(g.context(), /WORLD TIME|Current date:/);
     g.turn(':skip 5 days', 'A ship waits.', 'story');
     assert.equal(calendarDate(g), '1 January 2000 AD');
@@ -1706,6 +1708,8 @@ test('calendar: a saved original card is moved and renamed in place with its set
   assert.equal(calendarDate(game), '29 February 2024 Age of Stars');
   assert.match(calendarCard(game).description, /^Enabled: true$/m);
   assert.match(calendarCard(game).description, /^Auto-Skip Limit: 2 days$/m);
+  assert.match(calendarCard(game).description, /^Hemisphere: North$/m);
+  assert.match(calendarCard(game).description, /^Seasons: true$/m);
   const result = game.turn(':skip 3 days', 'The weather clears.', 'story')[2];
   assert.match(result, /Confirm Time Skip/);
   assert.equal(calendarDate(game), '29 February 2024 Age of Stars');
@@ -1729,6 +1733,52 @@ test('calendar: ordinary turns do not change the date and enable/disable applies
   assert.match(g.context(), /Current season: Summer/);
 });
 
+test('calendar: hemisphere selects the opposite season at each meteorological boundary', () => {
+  const g = calendarGame();
+  const boundaries = [
+    ['1 March 2000 AD', 'Spring', 'Autumn'],
+    ['1 June 2000 AD', 'Summer', 'Winter'],
+    ['1 September 2000 AD', 'Autumn', 'Spring'],
+    ['1 December 2000 AD', 'Winter', 'Summer']
+  ];
+  for (const [date, north, south] of boundaries) {
+    for (const [hemisphere, season] of [['North', north], ['South', south]]) {
+      const card = calendarCard(g);
+      card.description = card.description.replace(/^Hemisphere: .*$/m, `Hemisphere: ${hemisphere}`);
+      setCalendarDate(g, date);
+      const [, context, output] = g.turn(':date', 'Ignored.', 'story');
+      assert(timePart(context).includes(`Current season: ${season}.`));
+      assert(output.includes(`Date: ${date}\nSeason: ${season}`));
+      assert(calendarCard(g).entry.endsWith(`Season: ${season}`));
+    }
+  }
+});
+
+test('calendar: seasons can be disabled while date tracking and the selected hemisphere persist', () => {
+  const g = calendarGame();
+  const card = calendarCard(g);
+  card.description = card.description.replace('Hemisphere: North', 'Hemisphere: south')
+    .replace('Seasons: true', 'Seasons: false');
+  const [, context, skip] = g.turn(':skip night', 'The harbor wakes.', 'story');
+  assert.match(timePart(context), /Current date: 2 January 2000 AD/);
+  assert.doesNotMatch(timePart(context), /Current season:/);
+  assert.match(skip, /Night Skip:/);
+  assert.doesNotMatch(calendarCard(g).entry, /^Season:/m);
+
+  g.setCacheEfficiency({ Input: true, Context: true, Output: true });
+  const date = g.turn(':date', 'Ignored.', 'story')[2];
+  assert.match(date, /Date: 2 January 2000 AD/);
+  assert.doesNotMatch(date, /Season:/);
+  assert.match(calendarCard(g).description, /^Hemisphere: South$/m);
+  assert.match(calendarCard(g).description, /^Seasons: false$/m);
+  g.setCacheEfficiency({ Input: false, Context: false, Output: false });
+  const saved = calendarCard(g);
+  saved.description = saved.description.replace('Seasons: false', 'Seasons: true');
+  assert.match(g.context(), /Current season: Summer/);
+  assert.match(calendarCard(g).entry, /^Season: Summer$/m);
+  assert.equal(calendarDate(g), '2 January 2000 AD');
+});
+
 test('calendar: combined :help and :h list Toolbox first even with the calendar disabled', () => {
   for (const enabled of [false, true]) {
     const g = makeGame().init();
@@ -1739,6 +1789,8 @@ test('calendar: combined :help and :h list Toolbox first even with the calendar 
       assert.match(context, /OUTPUT ABORTED/);
       assert.match(output, /Toolbox Modified Guide[\s\S]*>>> Simple Calendar Commands/);
       assert.match(output, /Enabled: true in the Simple Calendar/);
+      assert.match(output, /Hemisphere: South.*default: North/);
+      assert.match(output, /Seasons: false.*Seasons: true/);
       assert.equal((output.match(/Simple Calendar Commands/g) || []).length, 1);
     }
   }
