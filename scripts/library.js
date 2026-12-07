@@ -29,7 +29,7 @@ SOFTWARE.
 globalThis.WorldCalendarSettings = {
   START_DATE: { year: 2000, month: 1, day: 1 },
   ERA: "AD",
-  CALENDAR_CARD_TITLE: "Simple Calendar",
+  CALENDAR_CARD_TITLE: "⏳ Simple Calendar",
   MAX_SKIP_YEARS: 1000,
   AUTO_SKIP_LIMIT_DAYS: 7
 };
@@ -5352,7 +5352,7 @@ function WorldCalendar(hook, inputText, localOnly) {
   const CALENDAR_MARKER = SIMPLE_CALENDAR_CARD_KEY;
   const CALENDAR_KEY = CALENDAR_MARKER;
   const SETTINGS = globalThis.WorldCalendarSettings || {};
-  const cardTitle = String(SETTINGS.CALENDAR_CARD_TITLE || "Simple Calendar");
+  const cardTitle = String(SETTINGS.CALENDAR_CARD_TITLE || "⏳ Simple Calendar");
   const UNDO_WINDOW_ACTIONS = 3;
   const MAX_YEAR = Math.floor(Number.MAX_SAFE_INTEGER / 366);
   const MONTHS = [

@@ -1677,7 +1677,7 @@ test('calendar: fresh and existing adventures get a single disabled Settings car
   for (const history of [[], initialHistory]) {
     const g = makeGame({history}).init();
     const card = calendarCard(g);
-    assert.equal(card.title, 'Simple Calendar');
+    assert.equal(card.title, '⏳ Simple Calendar');
     assert.equal(card.type, settingsType);
     assert.equal(calendarDate(g), '1 January 2000 AD');
     assert.match(card.entry, /^Season: Winter$/m);
@@ -1702,7 +1702,7 @@ test('calendar: a saved original card is moved and renamed in place with its set
   card.description = card.description.replace('Auto-Skip Limit: 7 days', 'Auto-Skip Limit: 2 days');
   const game = makeGame({state: upstreamGame.state, storyCards: upstreamGame.cards}).init();
   assert.equal(calendarCard(game).id, card.id);
-  assert.equal(calendarCard(game).title, 'Simple Calendar');
+  assert.equal(calendarCard(game).title, '⏳ Simple Calendar');
   assert.equal(calendarCard(game).type, settingsType);
   assert.equal(game.cards.filter(c => c.keys === calendarKey).length, 1);
   assert.equal(calendarDate(game), '29 February 2024 Age of Stars');
@@ -1789,7 +1789,7 @@ test('calendar: combined :help and :h list Toolbox first even with the calendar 
       assert.match(context, /OUTPUT ABORTED/);
       assert.match(output, /Toolbox Modified Guide[\s\S]*>>> Simple Calendar Commands/);
       assert.match(output, /Enter commands as Story, Do, or Say actions/);
-      assert.match(output, /Enabled: true in the Simple Calendar/);
+      assert.match(output, /Enabled: true in the ⏳ Simple Calendar/);
       assert.match(output, /Hemisphere: South.*default: North/);
       assert.match(output, /Seasons: false.*Seasons: true/);
       assert.equal((output.match(/Simple Calendar Commands/g) || []).length, 1);
@@ -2060,7 +2060,7 @@ test('calendar: engine settings and optional-module exclusion are auditable in t
   const sourceText = fs.readFileSync(scriptPath(source, 'Library.js'), 'utf8');
   const originalText = fs.readFileSync(path.join(calendarUpstream, 'Library.js'), 'utf8');
   const settings = text => text.match(/globalThis\.WorldCalendarSettings = \{[\s\S]*?\n\};/)?.[0];
-  assert.equal(settings(sourceText), settings(originalText).replace('"World Calendar"', '"Simple Calendar"'));
+  assert.equal(settings(sourceText), settings(originalText).replace('"World Calendar"', '"⏳ Simple Calendar"'));
   assert.doesNotMatch(sourceText, /function (?:InnerSelf|AutoCards)\b|globalThis\.MainSettings/);
 });
 

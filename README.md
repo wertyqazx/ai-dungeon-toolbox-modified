@@ -25,7 +25,7 @@ Open your scenario’s **Details → Scripting**, enable scripts, and open the s
 | [`context.js`](scripts/context.js) | Context |
 | [`output.js`](scripts/output.js) | Output |
 
-Save all four tabs. If upgrading from Toolbox v3.34 or a prior Toolbox Modified build, replace that script in place. Saved settings and cards carry over. To enable Simple Calendar, run a turn with Optimized Context off, then set `Enabled: true` in the **Simple Calendar** Story Card Description. The card is in the **Settings** category.
+Save all four tabs. If upgrading from Toolbox v3.34 or a prior Toolbox Modified build, replace that script in place. Saved settings and cards carry over. To enable Simple Calendar, run a turn with Optimized Context off, then set `Enabled: true` in the **⏳ Simple Calendar** Story Card Description. The card is in the **Settings** category.
 
 ## Toolbox commands
 
@@ -84,7 +84,7 @@ Toolbox checks the saved boundaries before starting or saving a summary. It repa
 
 Enter `:summary repair` as a **Do** or **Say** action. The command reports repaired, archived, partially verified, and unresolved ranges through the adventure message and the script log. It updates card descriptions only. Input stops before generation, so AI Dungeon may also show its generic script-stop message. Older cards gain a fingerprint when both ends of their source can be located. If only the ending can be located, Toolbox records it and reports the limited evidence. [AI Dungeon Scripting API](https://help.aidungeon.com/faq/how-do-i-write-scripts-and-use-scripting)
 
-Edit the **Simple Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. Existing **World Calendar** cards move to **Settings** and become **Simple Calendar** when Toolbox next runs with Optimized Context off. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
+Edit the **⏳ Simple Calendar** Story Card Entry to set the date or era, for example `Date: 29 February 2024 Age of Stars`. Edit its Description to change `Enabled` or `Auto-Skip Limit`. Existing **World Calendar** cards move to **Settings** and become **⏳ Simple Calendar** when Toolbox next runs with Optimized Context off. The defaults for new adventures are at the top of [`scripts/library.js`](scripts/library.js), where you can also configure Toolbox defaults and Dynamic Opening.
 
 Set `Hemisphere: South` in the card's Description to use Southern Hemisphere seasons. The default is `Hemisphere: North`. Set `Seasons: false` to omit the season from the card Entry, date commands, and the calendar context sent to the AI. Set `Seasons: true` to restore seasons for the selected hemisphere.
 
