@@ -1788,6 +1788,7 @@ test('calendar: combined :help and :h list Toolbox first even with the calendar 
       assert.match(input, /📕 Help/);
       assert.match(context, /OUTPUT ABORTED/);
       assert.match(output, /Toolbox Modified Guide[\s\S]*>>> Simple Calendar Commands/);
+      assert.match(output, /Enter commands as Story, Do, or Say actions/);
       assert.match(output, /Enabled: true in the Simple Calendar/);
       assert.match(output, /Hemisphere: South.*default: North/);
       assert.match(output, /Seasons: false.*Seasons: true/);
@@ -1808,6 +1809,41 @@ test('calendar: date, time and calendar aliases and standalone help are preserve
     assert.match(output, />>> Simple Calendar Commands/);
     assert.doesNotMatch(output, /Toolbox Modified Guide/);
   }
+});
+
+test('calendar: Story, Do and Say support skips, confirmation, cancellation and undo', () => {
+  const modes = [
+    ['story', command => command],
+    ['do', command => `\n> You ${command}.\n`],
+    ['say', command => `> You say, "${command}."`]
+  ];
+  for (const [mode, wrap] of modes) {
+    const game = calendarGame();
+    const send = command => game.turn(wrap(command), 'The harbor wakes.', mode)[2];
+    assert.match(send(':skip 3 days'), /Time Skip: 1 January 2000 AD → 4 January 2000 AD/);
+    assert.match(send(':skip 8 days'), /Confirm Time Skip/);
+    assert.match(send(':no'), /Time Skip Cancelled/);
+    assert.equal(calendarDate(game), '4 January 2000 AD');
+    assert.match(send(':skip 8 days'), /Confirm Time Skip/);
+    assert.match(send(':yes'), /Time Skip: 4 January 2000 AD → 12 January 2000 AD/);
+    assert.match(send(':undo'), /Date restored: 12 January 2000 AD → 4 January 2000 AD/);
+    assert.match(send(':time help'), /Simple Calendar Commands/);
+  }
+});
+
+test('calendar: quoted and bare actions are parsed without consuming prose', () => {
+  const game = calendarGame();
+  for (const action of [
+    '> :skip night.',
+    'You :skip night.',
+    '> You try to :skip night.',
+    '> You say, “:skip night”.'
+  ]) {
+    assert.match(game.turn(action, 'Dawn breaks.')[2], /Night Skip:/);
+  }
+  const prose = '> You say, "The note reads :skip 5 days."';
+  assert.equal(game.input(prose, 'say'), prose);
+  assert.equal(calendarDate(game), '5 January 2000 AD');
 });
 
 test('calendar: dates, native skip receipts and model instructions match the upstream date-only engine', () => {

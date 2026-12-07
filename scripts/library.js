@@ -5328,11 +5328,13 @@ function toolboxWithCalendar(hook, inputText) {
 // ——— World Calendar date-only engine ———
 
 function parseCalendarCommand(source) {
-  const lines = source.split("\n").map((line) => line.trim()).filter(Boolean);
-  const candidate = (lines[lines.length - 1] || "")
-    .replace(/^>\s*you\b/i, "").trim()
-    .replace(/^(?:say,?|try\s+to|attempt\s+to|do)\s+/i, "").trim()
-    .replace(/^["'“”]+/, "").replace(/["'“”]+[.!?]?$/, "").trim();
+  const lines = source.trimEnd().split("\n");
+  const candidate = lines[lines.length - 1].trim()
+    .replace(/^>\s*/, "")
+    .replace(/^You\s+/i, "")
+    .replace(/^(?:say\b,?\s*|(?:try\s+to|attempt\s+to|do)\s+)/i, "")
+    .replace(/^["'“”‘’]+\s*/, "")
+    .replace(/[\s.!?"'“”‘’]+$/, "");
   const match = candidate.match(/^([:/])(date|calendar|time|help|skip|yes|no|undo)\b([\s\S]*)$/i);
   return match ? { prefix: match[1], name: match[2].toLowerCase(), args: match[3].trim() } : null;
 }
@@ -5672,7 +5674,7 @@ function WorldCalendar(hook, inputText, localOnly) {
       "Set Hemisphere to North or South. Set Seasons to false to turn off season tracking.",
       "Example: Date: 29 February 2000 AE",
       "You can use a multi-word era name. If you omit the era, the current era is kept.",
-      "Enter calendar commands as Story actions. Type :help for examples.",
+      "Enter calendar commands as Story, Do, or Say actions. Type :help for examples.",
       "Normal story actions leave the date unchanged.",
       ...(clock.lastCardEditError ? [`Last edit error: ${clock.lastCardEditError}`] : [])
     ].join("\n");
@@ -5892,7 +5894,7 @@ function WorldCalendar(hook, inputText, localOnly) {
   const helpText = () => [
     ">>> Simple Calendar Commands",
     "",
-    "Enter commands as Story actions.",
+    "Enter commands as Story, Do, or Say actions.",
     `Set Enabled: true in the ${cardTitle} Story Card Description to activate the calendar.`,
     ...(localOnly ? [] : [
       ":skip 3 days — advance the date",

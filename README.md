@@ -60,7 +60,7 @@ Use a cadence flag such as `-s20` to repeat a supported tool command. For exampl
 
 ## Simple Calendar commands
 
-Enter calendar commands as **Story** actions.
+Enter calendar commands in **Story**, **Do**, or **Say**. Type the command directly, for example `:skip 3 days`.
 
 | Command | Description |
 | --- | --- |
