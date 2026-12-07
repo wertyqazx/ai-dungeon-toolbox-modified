@@ -24,12 +24,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-// Simple Calendar settings (original values).
+// Simple Calendar settings.
 // Edit this block before starting a new adventure.
 globalThis.WorldCalendarSettings = {
   START_DATE: { year: 2000, month: 1, day: 1 },
   ERA: "AD",
-  CALENDAR_CARD_TITLE: "World Calendar",
+  CALENDAR_CARD_TITLE: "Simple Calendar",
   MAX_SKIP_YEARS: 1000,
   AUTO_SKIP_LIMIT_DAYS: 7
 };
@@ -5243,7 +5243,7 @@ SOFTWARE.
 */
 const SIMPLE_CALENDAR_CARD_KEY = "%WC_CALENDAR_V1%";
 const SIMPLE_CALENDAR_TRANSACTION = /\u200B\u200D[\u200B-\u200D]+\u200C\u200B/g;
-const SIMPLE_CALENDAR_RECEIPT = /^\s*>>> (?:World Calendar(?: Commands)?|Simple Calendar Commands|Confirm Time Skip|Time Skip Cancelled|Undo Complete|Undo|Calendar Command Error)[ \t]*(?:\n|$)/;
+const SIMPLE_CALENDAR_RECEIPT = /^\s*>>> (?:World Calendar(?: Commands)?|Simple Calendar(?: Commands)?|Confirm Time Skip|Time Skip Cancelled|Undo Complete|Undo|Calendar Command Error)[ \t]*(?:\n|$)/;
 
 function isSimpleCalendarCard(card) {
   return typeof card.keys === "string" && card.keys.includes(SIMPLE_CALENDAR_CARD_KEY);
@@ -5350,6 +5350,7 @@ function WorldCalendar(hook, inputText, localOnly) {
   const CALENDAR_MARKER = SIMPLE_CALENDAR_CARD_KEY;
   const CALENDAR_KEY = CALENDAR_MARKER;
   const SETTINGS = globalThis.WorldCalendarSettings || {};
+  const cardTitle = String(SETTINGS.CALENDAR_CARD_TITLE || "Simple Calendar");
   const UNDO_WINDOW_ACTIONS = 3;
   const MAX_YEAR = Math.floor(Number.MAX_SAFE_INTEGER / 366);
   const MONTHS = [
@@ -5655,7 +5656,7 @@ function WorldCalendar(hook, inputText, localOnly) {
   const updateCalendarCard = (enabled = true) => {
     const date = formatDate(clock.absoluteDay);
     const notes = [
-      "=== WORLD CALENDAR SETTINGS ===",
+      "=== SIMPLE CALENDAR SETTINGS ===",
       `Enabled: ${enabled}`,
       `Auto-Skip Limit: ${readAutoSkipLimit()} days`,
       "=== END SETTINGS ===",
@@ -5671,8 +5672,8 @@ function WorldCalendar(hook, inputText, localOnly) {
     const result = upsertCard({
       keys: CALENDAR_KEY,
       entry: `=== EDITABLE STATE ===\nDate: ${date}\n=== END EDITABLE STATE ===\nSeason: ${formatSeason(clock.absoluteDay)}`,
-      type: "class",
-      title: String(SETTINGS.CALENDAR_CARD_TITLE || "World Calendar"),
+      type: "Settings",
+      title: cardTitle,
       notes,
       marker: CALENDAR_MARKER
     });
@@ -5885,21 +5886,21 @@ function WorldCalendar(hook, inputText, localOnly) {
     ">>> Simple Calendar Commands",
     "",
     "Enter commands as Story actions.",
-    "Set Enabled: true in the World Calendar Story Card Description to activate the calendar.",
+    `Set Enabled: true in the ${cardTitle} Story Card Description to activate the calendar.`,
     ...(localOnly ? [] : [
       ":skip 3 days — advance the date",
       ":skip 1 year 2 months 3 days — combine units",
       ":skip night — advance to the next morning"
     ]),
     ":date — show the current date and season",
-    "To edit the date or era, change the Date line in the World Calendar Story Card Entry.",
+    `To edit the date or era, change the Date line in the ${cardTitle} Story Card Entry.`,
     "Example: Date: 29 February 2000 AE (omit the era to keep the current one).",
     localOnly ? ":no — cancel a pending skip" : ":yes / :no — confirm or cancel a pending skip",
     ":undo — revert the latest time skip within 3 actions",
     "",
     localOnly
       ? "Time skips and confirmations resume when Optimized Context is off."
-      : `Skips of ${readAutoSkipLimit()} days or fewer run immediately. Edit Auto-Skip Limit in the World Calendar card to change this.`
+      : `Skips of ${readAutoSkipLimit()} days or fewer run immediately. Edit Auto-Skip Limit in the ${cardTitle} card to change this.`
   ].join("\n");
 
   const onContext = () => {
@@ -5931,7 +5932,7 @@ function WorldCalendar(hook, inputText, localOnly) {
     let output = active.message;
     switch (active.kind) {
       case "date":
-        output = `>>> World Calendar\nDate: ${formatDate(clock.absoluteDay)}\nSeason: ${formatSeason(clock.absoluteDay)}`;
+        output = `>>> Simple Calendar\nDate: ${formatDate(clock.absoluteDay)}\nSeason: ${formatSeason(clock.absoluteDay)}`;
         break;
       case "help":
         output = helpText();

@@ -1643,7 +1643,7 @@ const calendarBlock = '# WORLD TIME — AUTHORITATIVE STATE';
 
 function calendarCard(game) {
   const card = game.cards.find(c => c.keys === calendarKey);
-  assert(card, 'missing World Calendar card');
+  assert(card, 'missing calendar card');
   return card;
 }
 
@@ -1673,12 +1673,12 @@ function timePart(context) {
   return context.slice(index).trimEnd();
 }
 
-test('calendar: fresh and existing adventures get a single disabled original card', () => {
+test('calendar: fresh and existing adventures get a single disabled Settings card', () => {
   for (const history of [[], initialHistory]) {
     const g = makeGame({history}).init();
     const card = calendarCard(g);
-    assert.equal(card.title, 'World Calendar');
-    assert.equal(card.type, 'class');
+    assert.equal(card.title, 'Simple Calendar');
+    assert.equal(card.type, settingsType);
     assert.equal(calendarDate(g), '1 January 2000 AD');
     assert.match(card.entry, /^Season: Winter$/m);
     assert.match(card.description, /^Enabled: false$/m);
@@ -1693,13 +1693,16 @@ test('calendar: fresh and existing adventures get a single disabled original car
   }
 });
 
-test('calendar: a saved original card retains Enabled, manual date, era and auto-skip limit on upgrade', () => {
+test('calendar: a saved original card is moved and renamed in place with its settings', () => {
   const upstreamGame = makeGame({folder: calendarUpstream}).init();
   setCalendarDate(upstreamGame, '29 February 2024 Age of Stars');
   const card = calendarCard(upstreamGame);
   card.description = card.description.replace('Auto-Skip Limit: 7 days', 'Auto-Skip Limit: 2 days');
   const game = makeGame({state: upstreamGame.state, storyCards: upstreamGame.cards}).init();
   assert.equal(calendarCard(game).id, card.id);
+  assert.equal(calendarCard(game).title, 'Simple Calendar');
+  assert.equal(calendarCard(game).type, settingsType);
+  assert.equal(game.cards.filter(c => c.keys === calendarKey).length, 1);
   assert.equal(calendarDate(game), '29 February 2024 Age of Stars');
   assert.match(calendarCard(game).description, /^Enabled: true$/m);
   assert.match(calendarCard(game).description, /^Auto-Skip Limit: 2 days$/m);
@@ -1735,7 +1738,7 @@ test('calendar: combined :help and :h list Toolbox first even with the calendar 
       assert.match(input, /📕 Help/);
       assert.match(context, /OUTPUT ABORTED/);
       assert.match(output, /Toolbox Modified Guide[\s\S]*>>> Simple Calendar Commands/);
-      assert.match(output, /Enabled: true in the World Calendar/);
+      assert.match(output, /Enabled: true in the Simple Calendar/);
       assert.equal((output.match(/Simple Calendar Commands/g) || []).length, 1);
     }
   }
@@ -1745,7 +1748,7 @@ test('calendar: date, time and calendar aliases and standalone help are preserve
   const g = calendarGame();
   for (const command of [':date', ':time', ':calendar', '/date', '> You say, ":date".']) {
     const output = g.turn(command, 'Model text should be replaced.', 'story')[2];
-    assert.match(output, />>> World Calendar\nDate: 1 January 2000 AD\nSeason: Winter/);
+    assert.match(output, />>> Simple Calendar\nDate: 1 January 2000 AD\nSeason: Winter/);
     assert.doesNotMatch(output, /should be replaced/);
   }
   for (const command of [':time help', ':time commands', '/help']) {
@@ -1775,7 +1778,7 @@ test('calendar: dates, native skip receipts and model instructions match the ups
     const expected = reference.turn(command, response, 'story');
     assert.equal(actual[0], expected[0], command + ' input');
     assert.equal(timePart(actual[1]), timePart(expected[1]), command + ' context block');
-    assert.equal(actual[2], expected[2], command + ' output');
+    assert.equal(actual[2], expected[2].replace('>>> World Calendar\nDate:', '>>> Simple Calendar\nDate:'), command + ' output');
     assert.equal(calendarDate(game), calendarDate(reference));
   }
 });
@@ -1874,11 +1877,13 @@ test('calendar: date receipts and transaction markers stay out of later Toolbox 
   const g = calendarGame();
   const [marker, , receipt] = g.turn(':date', 'Ignored.', 'story');
   assert.match(marker, /^[\u200B-\u200D]+$/);
-  assert.match(receipt, />>> World Calendar/);
+  assert.match(receipt, />>> Simple Calendar/);
   assert(g.history.some(h => h.text === marker));
   const context = g.context();
   assert.match(context, /Current date: 1 January 2000 AD/);
-  assert.doesNotMatch(context, />>> World Calendar|[\u200B-\u200D]/);
+  assert.doesNotMatch(context, />>> Simple Calendar|[\u200B-\u200D]/);
+  g.history.at(-1).text = receipt.replace('>>> Simple Calendar', '>>> World Calendar');
+  assert.doesNotMatch(g.context(), />>> World Calendar/);
   g.turn(':skip night', 'The new morning arrives.', 'story');
   const next = g.context();
   assert.match(next, /The new morning arrives/);
@@ -1908,13 +1913,13 @@ test('calendar: editor changes to a generated Toolbox card apply before a calend
   assert.equal(calendarDate(g), '2 January 2000 AD');
 });
 
-test('calendar: World Calendar is excluded from Toolbox lore prompts and update targets', () => {
+test('calendar: Simple Calendar is excluded from Toolbox lore prompts and update targets', () => {
   const g = calendarGame();
   const id = calendarCard(g).id;
   const [, context] = g.turn(':card Mara', 'Title: Mara\nCategory: Character\nType: Character\nName: Mara');
-  assert.doesNotMatch(context, /BANNED TOPICS:.*World Calendar/);
+  assert.doesNotMatch(context, /BANNED TOPICS:.*Simple Calendar/);
   g.cards.splice(g.cards.indexOf(g.name('🧍 Mara - Character')), 1);
-  const [, , output] = g.turn(':update World Calendar', 'OUTPUT ABORTED');
+  const [, , output] = g.turn(':update Simple Calendar', 'OUTPUT ABORTED');
   assert.match(output, /No matching card/);
   assert.equal(calendarCard(g).id, id);
   assert.equal(calendarDate(g), '1 January 2000 AD');
@@ -1960,14 +1965,14 @@ test('calendar: a calendar action on genuinely empty history is not replaced by 
   const [input, context, output] = g.turn(':date', 'Discard.', 'start');
   assert.match(input, /^[\u200B-\u200D]+$/);
   assert.match(timePart(context), /1 January 2000 AD/);
-  assert.match(output, />>> World Calendar/);
+  assert.match(output, />>> Simple Calendar/);
 });
 
 test('calendar: engine settings and optional-module exclusion are auditable in the delivered source', () => {
   const sourceText = fs.readFileSync(scriptPath(source, 'Library.js'), 'utf8');
   const originalText = fs.readFileSync(path.join(calendarUpstream, 'Library.js'), 'utf8');
   const settings = text => text.match(/globalThis\.WorldCalendarSettings = \{[\s\S]*?\n\};/)?.[0];
-  assert.equal(settings(sourceText), settings(originalText));
+  assert.equal(settings(sourceText), settings(originalText).replace('"World Calendar"', '"Simple Calendar"'));
   assert.doesNotMatch(sourceText, /function (?:InnerSelf|AutoCards)\b|globalThis\.MainSettings/);
 });
 
