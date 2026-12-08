@@ -88,6 +88,8 @@ Edit the **⏳ Simple Calendar** Story Card Entry to set the date or era, for ex
 
 Set `Hemisphere: South` in the card's Description to use Southern Hemisphere seasons. The default is `Hemisphere: North`. Set `Seasons: false` to omit the season from the card Entry, date commands, and the calendar context sent to the AI. Set `Seasons: true` to restore seasons for the selected hemisphere.
 
+Set `SEASONS_ENABLED: false` in `WorldCalendarSettings` at the top of the Library script to disable seasons by default. An explicit `Seasons: true` or `Seasons: false` in the card's Description overrides this default.
+
 ### Prompt Load Order
 
 In **Story Cards → Prompt Load Order**, edit the letter before a card’s name or move the entire line to change its position.

@@ -31,7 +31,8 @@ globalThis.WorldCalendarSettings = {
   ERA: "AD",
   CALENDAR_CARD_TITLE: "⏳ Simple Calendar",
   MAX_SKIP_YEARS: 1000,
-  AUTO_SKIP_LIMIT_DAYS: 7
+  AUTO_SKIP_LIMIT_DAYS: 7,
+  SEASONS_ENABLED: true
 };
 
 const TOOLBOX_LOCAL_TOOLS = {
@@ -5602,7 +5603,10 @@ function WorldCalendar(hook, inputText, localOnly) {
 
   const calendarDescription = String(storyCards[findCardIndex(CALENDAR_KEY, CALENDAR_MARKER)]?.description || "");
   const hemisphere = /^[ \t]*Hemisphere[ \t]*:[ \t]*South[ \t]*$/mi.test(calendarDescription) ? "South" : "North";
-  const seasonsEnabled = !/^[ \t]*Seasons[ \t]*:[ \t]*false[ \t]*$/mi.test(calendarDescription);
+  const seasonSetting = calendarDescription.match(/^[ \t]*Seasons[ \t]*:[ \t]*(true|false)[ \t]*$/mi);
+  const seasonsEnabled = seasonSetting
+    ? seasonSetting[1].toLowerCase() === "true"
+    : SETTINGS.SEASONS_ENABLED !== false;
   const currentSeason = () => seasonsEnabled ? formatSeason(clock.absoluteDay, hemisphere) : "";
 
   const parseEditableDate = (source) => {
@@ -5906,6 +5910,7 @@ function WorldCalendar(hook, inputText, localOnly) {
     "Example: Date: 29 February 2000 AE (omit the era to keep the current one).",
     `In the ${cardTitle} Story Card Description, set Hemisphere: South for the Southern Hemisphere (default: North).`,
     "Set Seasons: false to omit the season from the card Entry, date display, and AI context. Set Seasons: true to restore it.",
+    "Set SEASONS_ENABLED in the Library script to choose the default when the card has no Seasons setting.",
     localOnly ? ":no — cancel a pending skip" : ":yes / :no — confirm or cancel a pending skip",
     ":undo — revert the latest time skip within 3 actions",
     "",

@@ -2060,7 +2060,9 @@ test('calendar: engine settings and optional-module exclusion are auditable in t
   const sourceText = fs.readFileSync(scriptPath(source, 'Library.js'), 'utf8');
   const originalText = fs.readFileSync(path.join(calendarUpstream, 'Library.js'), 'utf8');
   const settings = text => text.match(/globalThis\.WorldCalendarSettings = \{[\s\S]*?\n\};/)?.[0];
-  assert.equal(settings(sourceText), settings(originalText).replace('"World Calendar"', '"⏳ Simple Calendar"'));
+  assert.equal(settings(sourceText), settings(originalText)
+    .replace('"World Calendar"', '"⏳ Simple Calendar"')
+    .replace('AUTO_SKIP_LIMIT_DAYS: 7', 'AUTO_SKIP_LIMIT_DAYS: 7,\n  SEASONS_ENABLED: true'));
   assert.doesNotMatch(sourceText, /function (?:InnerSelf|AutoCards)\b|globalThis\.MainSettings/);
 });
 
