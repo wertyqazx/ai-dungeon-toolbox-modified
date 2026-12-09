@@ -3526,7 +3526,7 @@ ${state.toolbox.visibilitySym} Visibility
 🎴 Card Generation
 > :card -p Topic creates a Prompt Card. :card -s Topic creates a Story Card.
 > :card -t=character Name uses the Character template. Quote multi-word types, e.g., :card -s -t="Trade Route" Amber Road.
-> The Character template uses Role as the title subtype, e.g., Mara - Character (Protagonist). Edit Role in the generated output to change it.
+> The Character template assigns Protagonist or Supporting Character in the title. The first generated character becomes the protagonist if there are no Character Prompt Cards and no current protagonist. Use :protagonist to switch characters.
 > Without -t, the original free-form generator runs. Types without a template can also be generated.
 > Edit or create templates in Story Cards with type Component - Character, Component - World, or Component - Story. Leave Triggers empty and use one > Field: instruction line per field.
 
@@ -4206,7 +4206,7 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
 
   function installCardTemplates() {
     const defaults = [
-      ["🧍 Character", "Component - Character", "> Name: This character's name.\n> Role: This character's role in the story. E.g., \"Protagonist\", \"Best Friend\", or \"Love Interest\". Include only the name of the role, without description or added text.\n> Location: The region or location this character can typically be found. Use one that has already been generated if it makes sense. Just include the name. Omit this field if this character is the protagonist.\n> Gender: This character's gender identity. Just the identity.\n> Background: Describe the aspects of this person's history that have shaped them, such as profession or upbringing. Size: 20\n> Appearance: Describe what someone sees when they look at this character. Include the character's age (or approximate age if unknown). Size: 60\n> Personality: Describe how this person behaves. Size: 20", "Used to create characters."],
+      ["🧍 Character", "Component - Character", "> Name: This character's name.\n> Location: The region or location this character can typically be found. Use one that has already been generated if it makes sense. Just include the name.\n> Gender: This character's gender identity. Just the identity.\n> Background: Describe the aspects of this person's history that have shaped them, such as profession or upbringing. Size: 20\n> Appearance: Describe what someone sees when they look at this character. Include the character's age (or approximate age if unknown). Size: 60\n> Personality: Describe how this person behaves. Size: 20", "Used to create characters."],
       ["👫 Relationship", "Component - Character", "> Type: Name the type of relationship this is. Just include the name.\n> Between: List the names of the people this relationship is between. Just include the names.\n> Nature: Describe the nature of this relationship: how it is expressed, how it affects those involved. Size: 50\n> History: Describe how this relationship was first formed, and how it has changed over time. Size: 40\n\n> Special Instructions: When possible, create a relationship between named characters that already have components. Ignore this instruction if there is a request for a specific relationship or a relatonship between specific characters.", "How the associated characters relate to one-another."],
       ["🛡️ Class", "Component - World", "> Name: The name of the class. Just include the name.\n> Description: Describe this class and its role in the world. Size: 25\n> Requirements: Describe the prerequisites or conditions for entering this class. Size: 25\n> Passive Features: What benefits does having this class provide, all the time? Size: 50\n> Active Features: What does this class allow one to do? Size: 50\n\n> Special Instructions: Describe the class as an independent element of the world, without assigning it to a specific character.", "Details about a class as an element of the world."],
       ["🧰 Profession", "Component - World", "> Name: The name of the profession. Just include the name.\n> Description: Describe what role this profession serves in the world. Size: 25\n> Responsibilities: Describe the work people in this profession are expected to do. Size: 25\n> Requirements: Describe the training, qualifications, or conditions needed to enter the profession. Size: 20\n> Skills: Describe the practical skills used in this profession. Size: 25\n> Social Status: Describe how the profession is regarded and what influence or privileges it carries. Size: 20", "Details about a profession as an element of the world."],
@@ -4237,6 +4237,7 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
       const field = line.match(/^\s*>?\s*([^:]+):\s*(.*?)\s*$/);
       if (!field) continue;
       const name = field[1].trim();
+      if (type === "character" && name.toLowerCase() === "role") continue;
       const instructions = field[2];
       if (/^Special Instructions$/i.test(name)) {
         special.push(instructions);
@@ -4281,7 +4282,20 @@ Title: \${The name or short title of this topic.}
 ${fields.join("\n")}`;
   }
 
-  function getCardDataFromText(text, isStoryCard, typed, readBareTriggers = !typed?.templated) {
+  function generatedCharacterStatus(card) {
+    const [, , status] = partsFromTitle(deSymbol(card?.title));
+    if (status.toLowerCase() === "protagonist") return "Protagonist";
+    if (status.toLowerCase() === "supporting character") return "Supporting Character";
+    const hasCharacterPromptOrProtagonist = storyCards.some(other => {
+      if (other === card) return false;
+      const [, type, subtype] = partsFromTitle(deSymbol(other.title));
+      return type.toLowerCase() === "character"
+        && (isPromptCard(other) || subtype.toLowerCase() === "protagonist");
+    });
+    return hasCharacterPromptOrProtagonist ? "Supporting Character" : "Protagonist";
+  }
+
+  function getCardDataFromText(text, isStoryCard, typed, existingCard, readBareTriggers = !typed?.templated) {
     const lines = text.replaceAll("*", "").split("\n").map(l => l.trim().replace(/^>\s*/, ""))
       .filter(l => l && ![...state.toolbox.basicFilters, Tool.getSym("Card"), "```"].some(f => l.startsWith(f)));
     const take = key => {
@@ -4289,25 +4303,19 @@ ${fields.join("\n")}`;
       return index < 0 ? "" : lines.splice(index, 1)[0].slice(key.length + 1).trim();
     };
 
-    const baseTitle = take("Title");
+    const isCharacter = typed?.templated && typed.name.toLowerCase() === "character";
+    const titleField = take("Title");
+    const baseTitle = isCharacter ? titleField.replace(/\s+-\s+Character(?:\s+\(.*\))?$/i, "").trim() : titleField;
     if (!isCardFieldValue(baseTitle)) return null;
     const category = typed?.category || take("Category") || "Uncategorized";
     const subtype = typed?.name || take("Type");
     const triggers = readBareTriggers ? take("Triggers") : "";
     // Type and Category can be real template fields, such as Relationship's Type.
     if (typed && !typed.templated) take("Type");
-    const usesCharacterRole = typed?.templated && typed.name.toLowerCase() === "character";
-    let characterRole = "";
     const fields = [];
     let field;
     const saveField = () => {
       if (!field || !isCardFieldValue(field.value)) return;
-      if (usesCharacterRole && field.label.toLowerCase() === "role") {
-        const wrapped = field.value.match(/^(?:"([^"]+)"|“([^”]+)”|\(([^()]+)\))$/);
-        const role = (wrapped?.[1] ?? wrapped?.[2] ?? wrapped?.[3] ?? field.value).trim();
-        if (!characterRole && isCardFieldValue(role)) characterRole = role;
-        return;
-      }
       fields.push(`${field.label}: ${field.value}`);
     };
     for (const line of lines) {
@@ -4320,7 +4328,7 @@ ${fields.join("\n")}`;
       field = null;
       const label = match[1].trim();
       const lower = label.toLowerCase();
-      if (lower === "title" || lower === "special instructions") continue;
+      if (lower === "title" || lower === "special instructions" || (isCharacter && lower === "role")) continue;
       if (["category", "type", "triggers"].includes(lower)
           && (!typed?.templated || (typed.loreMetadata && !typed.loreMetadata.includes(lower)))) continue;
       if (readBareTriggers && lower === "triggers") continue;
@@ -4330,7 +4338,7 @@ ${fields.join("\n")}`;
     if (!fields.length) return null;
     const symbolKey = subtype?.toLowerCase();
     const symbol = typed?.symbol || (Object.hasOwn(state.toolbox.cardSymbols, symbolKey) ? state.toolbox.cardSymbols[symbolKey] : "");
-    const characterTitle = characterRole && `${baseTitle} - Character (${characterRole})`;
+    const characterTitle = isCharacter && `${baseTitle} - Character (${generatedCharacterStatus(existingCard)})`;
     const title = (!typed || !isStoryCard) && subtype
       ? (symbol ? symbol + " " : "") + (characterTitle || baseTitle + " - " + subtype)
       : characterTitle || baseTitle;
@@ -4373,7 +4381,15 @@ ${fields.join("\n")}`;
         name: state.toolbox.cardTypes.find(type => type.toLowerCase() === requestedType)
           || requestedType.replace(/(^|\s)\p{L}/gu, letter => letter.toUpperCase())
       } : null;
-    const data = getCardDataFromText(globalThis.text, isStoryCard, typed);
+    const previous = state.toolbox.tempCardData;
+    const flags = JSON.stringify(command.options);
+    const sameOutput = previous?.outputIndex == null
+      ? previous?.count === continueCount()
+      : previous.outputIndex === totalActionCount();
+    const replacesCard = sameOutput && previous?.request === command.request
+      && (previous.flags === flags || previous.flags === undefined);
+    const previousCard = replacesCard ? getCard(null, null, previous.id) : null;
+    const data = getCardDataFromText(globalThis.text, isStoryCard, typed, previousCard);
 
     if (!data) {
       globalThis.text = "⚠️ The model returned an incomplete card. Retry to generate it again.\n" + globalThis.text;
@@ -4384,14 +4400,8 @@ ${fields.join("\n")}`;
       ? data.triggers || getKeys(typed ? data.baseTitle : data.title, Settings.getValue("Tool", "Full-Title Triggers")).trim()
       : "";
 
-    const previous = state.toolbox.tempCardData;
-    const flags = JSON.stringify(command.options);
     const card = newCard(data.title, data.type, data.entry, data.description, triggers);
-    const sameOutput = previous?.outputIndex == null
-      ? previous?.count === continueCount()
-      : previous.outputIndex === totalActionCount();
-    if (sameOutput && previous.request === command.request
-        && (previous.flags === flags || previous.flags === undefined)) {
+    if (replacesCard) {
       preservePromptRestrictionOnRetry(previous.id, card.id);
       removeCard(null, null, previous.id);
     }
@@ -4418,9 +4428,10 @@ ${fields.join("\n")}`;
 
     const isStoryCard = format.toLowerCase() === "s";
     const legacy = !saved.separateTriggers;
-    const data = getCardDataFromText(text, isStoryCard, saved.typed, legacy);
     const card = getCard(null, null, saved.id);
-    if (!card || !data) return;
+    if (!card) return;
+    const data = getCardDataFromText(text, isStoryCard, saved.typed, card, legacy);
+    if (!data) return;
 
     card.title = data.title;
     card.type = data.type;

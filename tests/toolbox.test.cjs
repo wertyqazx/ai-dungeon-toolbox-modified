@@ -403,14 +403,17 @@ test('Card default retains free-form generator and respects the game preference'
   assert.match(g.name('Port').keys, /Port/);
 });
 
-test('Character Role becomes an open-ended title subtype in both card formats', () => {
+test('Character assigns the first protagonist and ignores model-written roles in either card format', () => {
   for (const flag of ['s', 'p']) {
     const g = makeGame().init();
-    const response = modelCard + '\nRole: Хранитель маяка (старшая смена)\nRole: Ignored duplicate';
-    const [, prompt, output] = g.turn(':card -' + flag + ' -t=Character Mara', response);
-    assert.match(prompt, /^Role:/m);
-    assert.match(output, /^Role: Хранитель маяка/m);
-    const title = 'Mara - Character (Хранитель маяка (старшая смена))';
+    g.add({title: 'Mara and Quinn - Relationship', type: 'Prompt - Character', entry: '> Nature: Trusted friends'});
+    assert.doesNotMatch(g.name('🧍 Character').entry, /^> Role:/m);
+    g.name('🧍 Character').entry += '\n> Role: Legacy role field';
+    const response = modelCard.replace('Title: Mara', 'Title: Mara - Character (Love Interest)')
+      + '\nRole: Хранитель маяка (старшая смена)\nRole: Ignored duplicate';
+    const [, prompt] = g.turn(':card -' + flag + ' -t=Character Mara', response);
+    assert.doesNotMatch(prompt, /^Role:|Legacy role field/m);
+    const title = 'Mara - Character (Protagonist)';
     const card = g.name(flag === 's' ? title : '🧍 ' + title);
     assert.equal(card.type, flag === 's' ? 'character' : 'Prompt - Character');
     assert.doesNotMatch(card.entry, /Role:|Ignored duplicate/);
@@ -420,16 +423,27 @@ test('Character Role becomes an open-ended title subtype in both card formats', 
       assert.doesNotMatch(card.keys, /Хранитель|Character/);
     } else {
       assert.equal(card.keys, '');
-      assert.match(g.name('📋️ Prompt Load Order').entry, /Y - 🧍 Mara - Character \(Хранитель маяка/);
+      assert.match(g.name('📋️ Prompt Load Order').entry, /Y - 🧍 Mara - Character \(Protagonist\)/);
     }
+    g.turn(':c -' + flag + ' -t=character Quinn', 'Title: Quinn\nName: Quinn\nRole: Protagonist\nPersonality: Alert');
+    const supportingTitle = 'Quinn - Character (Supporting Character)';
+    assert.doesNotMatch(g.name(flag === 's' ? supportingTitle : '🧍 ' + supportingTitle).entry, /^>?\s*Role:/m);
   }
 });
 
-test('edited Role and card format are applied on follow-up without changing the card ID', () => {
+test('an existing supporting Character Prompt Card prevents automatic protagonist assignment', () => {
   const g = makeGame().init();
-  const [, , output] = g.turn(':card -p -t=character Mara', modelCard + '\nRole: Cartographer');
-  const id = g.name('🧍 Mara - Character (Cartographer)').id;
-  g.history.at(-1).text = output.replace('(S/P): P', '(S/P): S').replace('Cartographer', '“Protagonist”');
+  g.add({title: '🧍 Quinn - Character (Supporting Character)', type: 'Prompt - Character', entry: '> Name: Quinn'});
+  g.turn(':c -t=character Mara', modelCard);
+  assert(g.name('🧍 Mara - Character (Supporting Character)'));
+  assert.doesNotMatch(g.context(), /The story is told from .* perspective\./);
+});
+
+test('editing a generated character or changing card format preserves protagonist status and card ID', () => {
+  const g = makeGame().init();
+  const [, , output] = g.turn(':card -p -t=character Mara', modelCard);
+  const id = g.name('🧍 Mara - Character (Protagonist)').id;
+  g.history.at(-1).text = output.replace('(S/P): P', '(S/P): S') + '\nRole: Cartographer';
   g.input('Look around.');
   g.context();
   const story = g.name('Mara - Character (Protagonist)');
@@ -442,18 +456,16 @@ test('edited Role and card format are applied on follow-up without changing the 
 
 test('generated Character subtypes work with Protagonist, AI Card Management and Prompt Load Order', () => {
   const g = makeGame().init();
-  g.turn(':card -s -t=character Mara', modelCard + '\nRole: Protagonist');
-  const [, , output] = g.turn(':card -p -t=character Quinn',
-    'Title: Quinn\nName: Quinn\nRole: Quartermaster\nPersonality: Alert');
-  assert.match(output, /Role: Quartermaster/);
+  g.turn(':card -s -t=character Mara', modelCard);
+  g.turn(':card -p -t=character Quinn', 'Title: Quinn\nName: Quinn\nPersonality: Alert');
   g.set('Context', 'Enable AI Card Management', true);
   assert.match(g.context(), /# Loaded Lore Entries\nQuinn\n/);
   g.output('Quinn checks the ship.\nUnload: Quinn');
-  assert.match(g.name('📋️ Prompt Load Order').entry, /N - 🧍 Quinn - Character \(Quartermaster\)/);
+  assert.match(g.name('📋️ Prompt Load Order').entry, /N - 🧍 Quinn - Character \(Supporting Character\)/);
   assert.match(g.context(), /# Available Lore Entries\nQuinn\n/);
   g.output('Quinn returns.\nLoad: Quinn');
   const order = g.name('📋️ Prompt Load Order');
-  assert.match(order.entry, /Y - 🧍 Quinn - Character \(Quartermaster\)/);
+  assert.match(order.entry, /Y - 🧍 Quinn - Character \(Supporting Character\)/);
   order.entry = order.entry.replace(/^Y - /m, 'L - ');
 
   g.turn(':protagonist Quinn', 'Quinn takes the wheel.');
@@ -485,11 +497,11 @@ test('bare -s forces Story Card and -p forces Prompt Card with both preferences'
     assert.match(context, /Instructions: use the harbor/);
     assert.match(context, /Appearance:.*age.*60 words/);
     assert.match(output, /\(S\/P\): S\n🎴 Card Triggers: [^\n]*\n.*\(Y\/N\): N\nTitle: Mara/);
-    assert.equal(g.name('Mara').type, 'character');
+    assert.equal(g.name('Mara - Character (Protagonist)').type, 'character');
     assert(!g.name('📅 Tool Schedule'));
     g.turn(':card -p -t=character Quinn', 'Title: Quinn\nName: Quinn\nPersonality: Alert');
-    assert.equal(g.name('🧍 Quinn - Character').type, 'Prompt - Character');
-    assert.equal(g.name('🧍 Quinn - Character').keys, '');
+    assert.equal(g.name('🧍 Quinn - Character (Supporting Character)').type, 'Prompt - Character');
+    assert.equal(g.name('🧍 Quinn - Character (Supporting Character)').keys, '');
   }
 });
 
@@ -538,16 +550,16 @@ test('Relationship keeps the real Type field', () => {
 test('Retry preserves hidden flags, keeps prior card after malformed model output, and replaces it once', () => {
   const g = makeGame().init();
   g.turn(':card -s -t=character Mara', modelCard);
-  const first = g.name('Mara').id;
+  const first = g.name('Mara - Character (Protagonist)').id;
   const [prompt, failed] = g.retry('Incomplete model response.');
   assert.match(prompt, /using the Character template/);
   assert.match(failed, /returned an incomplete card/);
-  assert.equal(g.name('Mara').id, first);
+  assert.equal(g.name('Mara - Character (Protagonist)').id, first);
   g.retry(modelCard.replace('Direct', 'Curious'));
-  assert.notEqual(g.name('Mara').id, first);
-  assert.equal(g.cards.filter(c => c.title === 'Mara').length, 1);
-  assert.equal(g.name('Mara').type, 'character');
-  assert.match(g.name('Mara').entry, /Curious/);
+  assert.notEqual(g.name('Mara - Character (Protagonist)').id, first);
+  assert.equal(g.cards.filter(c => c.title === 'Mara - Character (Protagonist)').length, 1);
+  assert.equal(g.name('Mara - Character (Protagonist)').type, 'character');
+  assert.match(g.name('Mara - Character (Protagonist)').entry, /Curious/);
 });
 
 test('Undo followed by a new command with different flags preserves both cards', () => {
@@ -555,22 +567,22 @@ test('Undo followed by a new command with different flags preserves both cards',
   g.turn(':card -s -t=character Mara', modelCard);
   g.history.splice(-2);
   g.turn(':card -p -t=character Mara', modelCard);
-  assert.equal(g.name('Mara').type, 'character');
-  assert.equal(g.name('🧍 Mara - Character').type, 'Prompt - Character');
+  assert.equal(g.name('Mara - Character (Protagonist)').type, 'character');
+  assert.equal(g.name('🧍 Mara - Character (Supporting Character)').type, 'Prompt - Character');
 });
 
 test('edited generated card fields and S/P conversion persist on follow-up', () => {
   const g = makeGame().init();
   g.turn(':card -p -t=character Mara', modelCard);
-  const id = g.name('🧍 Mara - Character').id;
+  const id = g.name('🧍 Mara - Character (Protagonist)').id;
   g.history.at(-1).text = g.history.at(-1).text
     .replace('(S/P): P', '(S/P): S').replace('Direct', 'Reserved');
   g.input('Look around.');
   g.context();
-  assert.equal(g.name('Mara').id, id);
-  assert.equal(g.name('Mara').type, 'character');
-  assert.match(g.name('Mara').entry, /Reserved/);
-  assert.match(g.name('Mara').keys, /Mara/);
+  assert.equal(g.name('Mara - Character (Protagonist)').id, id);
+  assert.equal(g.name('Mara - Character (Protagonist)').type, 'character');
+  assert.match(g.name('Mara - Character (Protagonist)').entry, /Reserved/);
+  assert.match(g.name('Mara - Character (Protagonist)').keys, /Mara/);
   assert.doesNotMatch(g.name('📋️ Prompt Load Order').entry, /Mara/);
 });
 
@@ -1015,11 +1027,12 @@ test('reminder setting adds Ideas selection instructions above visibility', () =
 test('Undo and reissue same command preserves the first generated card', () => {
   const g = makeGame().init();
   g.turn(':card -s -t=character Mara', modelCard);
-  const first = g.name('Mara').id;
+  const first = g.name('Mara - Character (Protagonist)').id;
   g.history.splice(-2);
   g.turn(':card -s -t=character Mara', modelCard.replace('Direct', 'Cautious'));
   assert(g.cards.some(c => c.id === first));
-  assert.equal(g.cards.filter(c => c.title === 'Mara' && c.type === 'character').length, 2);
+  assert.equal(g.cards.filter(c => c.title === 'Mara - Character (Protagonist)' && c.type === 'character').length, 1);
+  assert.equal(g.name('Mara - Character (Supporting Character)').type, 'character');
 });
 
 test('existing summarized ending is respected even inside the recent-story section', () => {
@@ -1084,11 +1097,11 @@ test('Card flags and output edits survive a sliding recent-history window', () =
   assert.match(context, /using the Character template/);
   const [retry, out] = g.retry(modelCard.replace('Direct', 'Cautious'));
   assert.match(retry, /using the Character template/);
-  assert.equal(g.cards.filter(c => c.title === 'Mara').length, 1);
+  assert.equal(g.cards.filter(c => c.title === 'Mara - Character (Protagonist)').length, 1);
   g.history.at(-1).text = out.replace('(S/P): S', '(S/P): P').replace('Cautious','Reserved');
   g.input('I look around.');
   g.context();
-  assert.match(g.name('🧍 Mara - Character').entry, /Reserved/);
+  assert.match(g.name('🧍 Mara - Character (Protagonist)').entry, /Reserved/);
 });
 
 test('Universal Generator protagonist and background placeholders still work together', () => {
@@ -1473,7 +1486,7 @@ test('review: first input command works on an empty history with Dynamic Opening
   assert.equal(input.trim(), '🎴 Card: Mara');
   assert.match(context, /using the Character template/);
   assert.match(output, /\(S\/P\): S/);
-  assert.equal(g.name('Mara').type, 'character');
+  assert.equal(g.name('Mara - Character (Protagonist)').type, 'character');
 });
 
 test('review: raw-story compression fits existing summaries, source and instructions in one budget', () => {
@@ -1997,7 +2010,7 @@ test('calendar: editor changes to a generated Toolbox card apply before a calend
   g.turn(':card -s -t=character Mara', modelCard);
   g.history.at(-1).text = g.history.at(-1).text.replace('Personality: Direct','Personality: Calm');
   g.turn(':skip night', 'Mara gets up.', 'story');
-  assert.match(g.name('Mara').entry, /Personality: Calm/);
+  assert.match(g.name('Mara - Character (Protagonist)').entry, /Personality: Calm/);
   assert.equal(calendarDate(g), '2 January 2000 AD');
 });
 
