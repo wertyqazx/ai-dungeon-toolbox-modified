@@ -300,7 +300,7 @@ test('optimized context: Help queued before mode discovery cannot repeat after r
 test('fresh hooks and original settings with four requested defaults', () => {
   const g = makeGame({history: []});
   assert.equal(g.hook('Input', 'First line.'), 'First line.');
-  assert.equal(g.cards.filter(c => c.type.startsWith('Component -')).length, 14);
+  assert.equal(g.cards.filter(c => c.type === 'Template').length, 14);
   assert.equal(g.name('📋️ Prompt Load Order').keys, '');
   assert.match(g.settings('Context').entry, /Enable Improved Story Summarization: true/);
   assert.match(g.settings('Context').entry, /Enable AI Card Management: false/);
@@ -314,14 +314,13 @@ test('fresh hooks and original settings with four requested defaults', () => {
 
 test('standard templates exact sourcing and required field edits', () => {
   const g = makeGame().init();
-  const templates = g.cards.filter(c => c.type.startsWith('Component -'));
+  const templates = g.cards.filter(c => c.type === 'Template');
   assert.equal(templates.length, 14);
   const byName = Object.fromEntries(templates.map(c => [c.title.split(' ').slice(1).join(' '), c]));
   for (const name of ['Relationship', 'Location', 'Species', 'Lore', 'Item', 'Event', 'Quest']) {
     const original = inputJSON.find(c => c.title.endsWith(' ' + name));
     assert.equal(byName[name].entry, original.value);
-    assert.equal(byName[name].description, original.description);
-    assert.equal(byName[name].type, original.type);
+    assert.equal(byName[name].description, `Prompt Category: ${original.type.split(' - ')[1]}\n\n${original.description}`);
   }
   const keys = name => byName[name].entry.split('\n').filter(l => l.startsWith('> ')).map(l => l.split(':')[0].slice(2));
   assert(!keys('Character').includes('Age'));
@@ -484,7 +483,7 @@ test('Role stays an Entry field for free-form generation and other templates', (
   const g = makeGame().init();
   g.turn(':card -p Mara', 'Title: Mara\nType: Character\nCategory: Character\nRole: Guide\nName: Mara');
   assert.match(g.name('🧍 Mara - Character').entry, /^> Role: Guide$/m);
-  g.add({title: 'Guild', type: 'Component - World', entry: '> Role: Describe the guild’s job.'});
+  g.add({title: 'Guild', type: 'Template', entry: '> Role: Describe the guild’s job.'});
   g.turn(':card -s -t=guild Lookouts', 'Title: Lookouts\nRole: Maintain the beacon.');
   assert.match(g.name('Lookouts').entry, /^Role: Maintain the beacon\.$/m);
 });
@@ -508,7 +507,7 @@ test('bare -s forces Story Card and -p forces Prompt Card with both preferences'
 
 test('quoted custom types, Special Instructions, field sizes and dynamic names', () => {
   const g = makeGame().init();
-  g.add({ title: '🛶 Речной маршрут', type: 'Component - World',
+  g.add({ title: '🛶 Речной маршрут', type: 'Template',
     entry: '> Name: Name this route.\n> !{Waypoint Name}: Explain arrival conditions. Size: 18\n> Special Instructions: Include canal locks.' });
   const [, context] = g.turn('> You say, ":card -s -t="Речной маршрут" Canal".',
     'Title: Canal\nName: Canal\nNorth Lock: Opens at dawn\nSouth Bend: Shallow near shore');
@@ -529,6 +528,25 @@ test('templates already in Story Cards are read directly and edited live', () =>
   const [, prompt] = g.turn(':card -t=character Mara', 'Title: Mara\nName: Mara\nAllegiance: Keeper');
   assert.match(prompt, /Give the name of their patron/);
   assert(!g.name('📋️ Prompt Load Order').entry.includes('🧍 Character\n'));
+});
+
+test('existing adventures move legacy templates into Template and preserve their generation category', () => {
+  const saved = makeGame().init();
+  saved.add({ title: 'Plot Hook', type: 'Component - Story', entry: '> Hook: Keep this guidance.', description: 'Personal notes.' });
+  saved.add({ title: 'Original Hook - Plot Hook', type: 'Prompt - Story', entry: '> Hook: A mystery.' });
+  const template = saved.name('Plot Hook');
+  const g = makeGame({ state: saved.state, storyCards: saved.cards });
+  g.context();
+  assert.deepEqual(g.name('Plot Hook'), {
+    ...template, type: 'Template', description: 'Prompt Category: Story\n\nPersonal notes.'
+  });
+  assert.equal(g.name('Original Hook - Plot Hook').type, 'Prompt - Story');
+  assert.doesNotMatch(g.name('📋️ Prompt Load Order').entry, /^Y - Plot Hook$/m);
+  const [, context] = g.turn(':card -p -t="Plot Hook" Mystery', 'Title: Mystery\nHook: A lost letter.');
+  assert.match(context, /Keep this guidance/);
+  assert.equal(g.name('Mystery - Plot Hook').type, 'Prompt - Story');
+  assert.equal(g.cards.filter(c => c.title === 'Plot Hook').length, 1);
+  assert.equal(g.name('Plot Hook').description, 'Prompt Category: Story\n\nPersonal notes.');
 });
 
 test('unknown types and ordinary inventory-related templates still generate lore', () => {
@@ -589,7 +607,7 @@ test('edited generated card fields and S/P conversion persist on follow-up', () 
 
 test('scheduled Card separates cadence and Story Card format and preserves template options', () => {
   const g = makeGame().init();
-  g.add({ title: 'Trade Route', type: 'Component - World', entry: '> Name: Exact name\n> Route: Describe the endpoints.' });
+  g.add({ title: 'Trade Route', type: 'Template', entry: '> Name: Exact name\n> Route: Describe the endpoints.' });
   const [input, context, output] = g.turn(':card -s1 -s -t="trade route" Amber Road',
     'Title: Amber Road\nName: Amber Road\nRoute: Port to hill');
   assert.equal(input.trim(), '🎴 Card: Amber Road');
@@ -622,7 +640,7 @@ test('Update on a clean game does not target configuration or templates', () => 
   const [, context, output] = g.turn(':u Mara', 'OUTPUT ABORTED');
   assert.match(context, /OUTPUT ABORTED/);
   assert.match(output, /No matching card/);
-  assert.equal(g.cards.filter(c => c.type.startsWith('Component -')).length, 14);
+  assert.equal(g.cards.filter(c => c.type === 'Template').length, 14);
 });
 
 test('Protagonist change activates on the next turn without repeating the title below visibility', () => {
@@ -1007,7 +1025,7 @@ test('Second-order Smart Summary consolidates existing cards while preserving ot
   assert.match(context, /# Story Summary to Compress/);
   g.output('Mara sailed and Quinn followed later.');
   assert(g.name('Part 1 - Compressed Story Summary'));
-  assert.equal(g.cards.filter(c => c.type.startsWith('Component -')).length, 14);
+  assert.equal(g.cards.filter(c => c.type === 'Template').length, 14);
 });
 
 test('Universal Generator import and Dynamic Opening survive clean startup', () => {
@@ -1044,7 +1062,7 @@ test('v3.34 adventures retain saved settings and old schedule entries migrate', 
   assert.match(g.settings('Tool').entry, /Set Ideas Choice Size: 35/);
   assert.doesNotMatch(g.name('📅 Tool Schedule').entry, /Tool: Use|Tool: CYOA/);
   assert.match(g.name('📅 Tool Schedule').entry, /Tool: Ideas/);
-  assert.equal(g.cards.filter(c => c.type.startsWith('Component -')).length, 14);
+  assert.equal(g.cards.filter(c => c.type === 'Template').length, 14);
   testLegacyHistory(g);
 });
 
@@ -1055,7 +1073,7 @@ function testLegacyHistory(g) {
 
 test('all 14 standard templates generate both card formats', () => {
   const g = makeGame().init();
-  const templates = g.cards.filter(c => c.type.startsWith('Component -'));
+  const templates = g.cards.filter(c => c.type === 'Template');
   for (const [index, template] of templates.entries()) {
     const name = template.title.slice(template.title.indexOf(' ') + 1);
     const field = template.entry.match(/^> ([^:]+):/m)[1];
@@ -1066,6 +1084,9 @@ test('all 14 standard templates generate both card formats', () => {
       const card = g.cards.find(c => c.title.includes(title));
       assert(card);
       assert.equal(card.type.startsWith('Prompt - '), flag === 'p');
+      if (flag === 'p') {
+        assert.equal(card.type, ['Character', 'Relationship'].includes(name) ? 'Prompt - Character' : 'Prompt - World');
+      }
       assert.match(card.entry, new RegExp(field + ': Contents'));
     }
   }

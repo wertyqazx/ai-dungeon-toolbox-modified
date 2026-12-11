@@ -54,6 +54,8 @@ Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a
 
 The **Character** template assigns the status in the title for both card formats. With no existing Character Prompt Cards and no current protagonist, Toolbox creates `Mara - Character (Protagonist)`. Otherwise, the new character gets `(Supporting Character)`. Use `:protagonist` to change who you play.
 
+Editable templates appear in Story Cards under the single custom type `Template`. The optional `Prompt Category: Character`, `Prompt Category: World`, or `Prompt Category: Story` line in Notes controls the generated Prompt Card type. The default is `World`. Existing `Component - …` templates move to `Template` when Toolbox next runs in normal mode.
+
 For narrative generation, Toolbox adds `The story is told from Mara Elara Vale's perspective.` to **Core Instructions** when the card is named `Mara Elara Vale - Character (Protagonist)`. The rule works with Default Instructions and Basic Personification disabled. When `:protagonist` (`:p`) switches between two named protagonists, Toolbox sends a bracketed notice to the model before generation and inserts it at the start of the saved response. The notice uses both full card names, stays in story history for later context, and appears once in a retried response. The prompt opens the scene from the new character's perspective and continues from the last event. The existing **Style** card governs grammatical person and tense.
 
 Use a cadence flag such as `-s20` to repeat a supported tool command. For example, `:card -s20 -s -t=event a turning point` schedules a Story Card every 20 turns. Edit scheduled entries in the **Tool Schedule** Story Card.
