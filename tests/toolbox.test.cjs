@@ -1755,6 +1755,77 @@ function calendarGame(options) {
   return g;
 }
 
+test('calendar quests follow the inclusive schedule through skips, Retry and undo', () => {
+  const g = calendarGame();
+  for (const [name, dates, task] of [
+    ['Wedding', 'Starts: 6 June 1761\nLast active day: 19 June 1761', 'Discuss the ceremony.'],
+    ['Household', 'Starts: 20 June 1761\nLast active day: 30 June 1761', 'Arrange duties.'],
+    ['Reception', 'Starts: 1 July 1761\nLast active day: 15 July 1761', 'Host the reception.'],
+    ['Open House', 'Starts: 16 July 1761\nEnds: Open-ended', 'Choose what matters.'],
+  ]) {
+    g.add({ title: `🦄 ${name} - Quest`, type: 'Prompt - Quest',
+      description: `Track: Main\n${dates}`, entry: `> Task: ${task}` });
+  }
+  const order = () => g.name('📋️ Prompt Load Order').entry;
+  setCalendarDate(g, '19 June 1761 Era of the Concord');
+  assert.match(g.context(), /Discuss the ceremony/);
+  assert.match(order(), /^L - 🦄 Wedding - Quest$/m);
+  assert.match(order(), /^B - 🦄 Household - Quest$/m);
+
+  const [, nextContext] = g.turn(':skip 1 day', 'The house stirs.');
+  assert.match(nextContext, /Arrange duties/);
+  assert.doesNotMatch(nextContext, /Discuss the ceremony/);
+  assert.match(order(), /^L - 🦄 Household - Quest$/m);
+  const afterSkip = order();
+  g.retry('The morning begins.');
+  assert.equal(order(), afterSkip);
+  g.turn(':undo', 'Ignored.');
+  assert.match(order(), /^L - 🦄 Wedding - Quest$/m);
+  assert.match(order(), /^B - 🦄 Household - Quest$/m);
+
+  g.turn(':skip 1 month', 'Ignored.');
+  assert.match(order(), /^L - 🦄 Wedding - Quest$/m);
+  const [, julyContext] = g.turn(':yes', 'High summer arrives.');
+  assert.equal(calendarDate(g), '19 July 1761 Era of the Concord');
+  assert.match(julyContext, /Choose what matters/);
+  assert.doesNotMatch(julyContext, /Arrange duties|Host the reception/);
+  assert.match(order(), /^L - 🦄 Open House - Quest$/m);
+});
+
+test('calendar quests keep manual status changes and independent secondary dates', () => {
+  const g = calendarGame();
+  g.add({ title: '🦄 Letter - Quest', type: 'Prompt - Quest', entry: '> Task: Answer the letter.',
+    description: 'Track: Secondary\nStarts: 8 June 1761, once a letter arrives\nReply due 9 June.' });
+  g.add({ title: '🦄 Fair - Quest', type: 'Prompt - Quest', entry: '> Task: Visit the fair.',
+    description: 'Track: Secondary\nStarts: 9 June 1761\nLast active day: 10 June 1761' });
+  g.add({ title: '🦄 Free - Quest', type: 'Prompt - Quest', description: 'Starts: 9 June 1761' });
+  g.add({ title: '🦄 Invalid - Quest', type: 'Prompt - Quest',
+    description: 'Track: Secondary\nStarts: 31 June 1761' });
+  const order = () => g.name('📋️ Prompt Load Order');
+  setCalendarDate(g, '8 June 1761');
+  g.context();
+  assert.match(order().entry, /^L - 🦄 Letter - Quest$/m);
+  assert.match(order().entry, /^B - 🦄 Fair - Quest$/m);
+  assert.match(order().entry, /^Y - 🦄 Free - Quest$/m);
+  assert.match(order().entry, /^Y - 🦄 Invalid - Quest$/m);
+
+  setCalendarDate(g, '10 June 1761');
+  g.context();
+  assert.match(order().entry, /^L - 🦄 Letter - Quest$/m);
+  assert.match(order().entry, /^L - 🦄 Fair - Quest$/m);
+  order().entry = order().entry.replace('L - 🦄 Letter', 'B - 🦄 Letter');
+  setCalendarDate(g, '11 June 1761');
+  g.context();
+  assert.match(order().entry, /^B - 🦄 Letter - Quest$/m);
+  assert.match(order().entry, /^B - 🦄 Fair - Quest$/m);
+
+  order().entry = order().entry.replace('B - 🦄 Fair', 'Y - 🦄 Fair');
+  setCalendarDate(g, '7 June 1761');
+  g.context();
+  assert.match(order().entry, /^B - 🦄 Letter - Quest$/m);
+  assert.match(order().entry, /^Y - 🦄 Fair - Quest$/m);
+});
+
 function timePart(context) {
   const index = context.indexOf('-----\n<SYSTEM>\n' + calendarBlock);
   assert(index >= 0, 'missing calendar context');

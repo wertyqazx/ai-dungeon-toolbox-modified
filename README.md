@@ -107,6 +107,20 @@ For a new adventure, edit `ToolboxSettings` next to `WorldCalendarSettings` at t
 
 Locked and blocked cards keep their statuses when Toolbox refreshes the order or a card is renamed. Prompt Cards added after initialization start at `Y`. The status controls the Prompt Cards layer of Toolbox’s context, including when AI Card Management is off.
 
+#### Calendar-driven quests
+
+With Simple Calendar enabled, a `Prompt - Quest` card can opt in by putting these lines in its Notes:
+
+```text
+Track: Main
+Starts: 6 June 1761
+Last active day: 19 June 1761
+```
+
+Use `Track: Main` or `Track: Secondary` and give each quest its own dates. The first and last days are inclusive. Omit `Last active day` for an open quest. Narrative deadlines and completion conditions in Notes do not close quests automatically.
+
+The first calendar sync sets scheduled rows to `L` while active and `B` outside their own dates. Skips, undo and date edits use the resulting calendar date. After the first sync, a manual change to a quest’s letter takes precedence over its schedule, including on later dates. To close an open quest manually, set it to `B`. Quest scheduling resumes with the rest of Toolbox when Optimized Context is off.
+
 ### Optimized Context
 
 While Optimized Context is on, `:help`, `:list`, `:relationships` and their aliases remain available, along with `:1`–`:4` for existing Ideas. An enabled calendar also supports date and help commands, cancellation with `:no`, and `:undo`.

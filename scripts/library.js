@@ -97,7 +97,7 @@ function toolboxIdeaChoice(choice) {
   return "[" + (line || "Continue the story.") + "]";
 }
 
-function toolbox(phase, calendarAction = null, calendarContext = "", { localTool = null, resuming = false } = {}){
+function toolbox(phase, calendarAction = null, calendarContext = "", { localTool = null, resuming = false, questCalendar = null } = {}){
   const VERSION = "3.34-modified.2";
   const upgrading = ![VERSION, "3.34-modified.1"].includes(state.toolbox?.version);
   state.toolbox ??= {};
@@ -1921,8 +1921,12 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     if (!state.toolbox.initialized) {
       const firstCommand = history.length === 0 && (calendarAction || Command.fromInput(globalThis.text));
       initializeToolbox(!firstCommand);
-      if (!history.length && !firstCommand) return;
+      if (!history.length && !firstCommand) {
+        updateQuestSchedule();
+        return;
+      }
     }
+    updateQuestSchedule();
   
     clearTempData(null, true);
     const records = state.toolbox.commandHistory ??= {};
@@ -1977,6 +1981,7 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
     updateSchedule();
     
     updatePromptSequenceCard();
+    updateQuestSchedule();
 
     const command = calendarAction ? null : Command.getActive();
 
@@ -3700,7 +3705,7 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
   function resolvePromptOrder(entry, cards, previous) {
     const remaining = new Set(cards.keys());
     const rows = [];
-    for (const line of entry.split("\n")) {
+    for (const [lineIndex, line] of entry.split("\n").entries()) {
       const { status, title } = parsePromptOrderLine(line);
       if (!title) continue;
       const name = deSymbol(title);
@@ -3709,7 +3714,7 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
         ?? [...remaining].find(key => deSymbol(cards.get(key).title) === name);
       if (id == null) continue;
       remaining.delete(id);
-      rows.push({ id, status });
+      rows.push({ id, status, lineIndex });
     }
     return rows;
   }
@@ -3723,6 +3728,50 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
 
   function getPromptSequence(createIfMissing) {
     return getPromptOrder(createIfMissing).filter(({ status }) => status === "Y" || status === "L").map(({ id }) => id);
+  }
+
+  function updateQuestSchedule() {
+    if (!questCalendar) return;
+    const orderCard = getCard("Prompt Load Order", "Settings");
+    if (!orderCard) return;
+
+    const cards = promptCardsById();
+    const previous = new Map(state.toolbox.questSchedule ?? []);
+    const scheduled = new Map();
+    for (const [id, card] of cards) {
+      if (!/^Prompt\s*-\s*Quest$/i.test(card.type.trim())) continue;
+      const notes = card.description ?? "";
+      if (!/^[ \t]*Track:[ \t]*(Main|Secondary)[ \t]*$/im.test(notes)) continue;
+      const start = notes.match(/^[ \t]*Starts:[ \t]*([^,\r\n]+)/im)?.[1];
+      const end = notes.match(/^[ \t]*Last active day:[ \t]*([^\r\n]*)/im)?.[1];
+      const startDay = questCalendar.parseDay(start);
+      const endDay = end === undefined ? Infinity : questCalendar.parseDay(end);
+      if (startDay === null || endDay === null || endDay < startDay) continue;
+      const active = questCalendar.day >= startDay && questCalendar.day <= endDay;
+      scheduled.set(id, active ? "L" : "B");
+    }
+
+    const tracked = [];
+    if (scheduled.size) {
+      const lines = orderCard.entry.split("\n");
+      for (const { id, status, lineIndex } of resolvePromptOrder(orderCard.entry, cards, previousPromptOrder(cards))) {
+        const desired = scheduled.get(id);
+        if (!desired) continue;
+
+        const lastStatus = previous.get(id);
+        // A different letter in the row is a player override. Keep it across date changes.
+        if (lastStatus === null || (lastStatus !== undefined && lastStatus !== status)) {
+          tracked.push([id, null]);
+          continue;
+        }
+        if (status !== desired) lines[lineIndex] = `${desired} - ${cards.get(id).title.trim()}`;
+        tracked.push([id, desired]);
+      }
+      const entry = lines.join("\n");
+      if (entry !== orderCard.entry) orderCard.entry = entry;
+    }
+    if (tracked.length) state.toolbox.questSchedule = tracked;
+    else delete state.toolbox.questSchedule;
   }
 
   function preservePromptRestrictionOnRetry(oldId, newId) {
@@ -5331,15 +5380,15 @@ function toolboxWithCalendar(hook, inputText) {
   else if (useCacheEfficient === false) delete state.toolboxOptimizedContextPaused;
   if (state.toolboxOptimizedContextPaused === true) return runOptimizedToolboxHook(hook, inputText);
 
-  if (hook === "input") {
-    globalThis.text = WorldCalendar(hook, inputText);
-    return toolbox(hook, state.WorldCalendar?.active, "", { resuming });
+  if (hook === "output") {
+    return WorldCalendar(hook, toolbox(hook, state.WorldCalendar?.active, "", { resuming }));
   }
-  if (hook === "context") {
-    const calendarContext = WorldCalendar(hook, inputText);
-    return toolbox(hook, state.WorldCalendar?.active, calendarContext, { resuming });
-  }
-  return WorldCalendar(hook, toolbox(hook, state.WorldCalendar?.active, "", { resuming }));
+  let questCalendar = null;
+  const calendarText = WorldCalendar(hook, inputText, false, (day, parseDay) => {
+    questCalendar = { day, parseDay };
+  });
+  if (hook === "input") globalThis.text = calendarText;
+  return toolbox(hook, state.WorldCalendar?.active, hook === "context" ? calendarText : "", { resuming, questCalendar });
 }
 
 // ——— World Calendar date-only engine ———
@@ -5362,7 +5411,7 @@ function calendarCardIsEnabled(card) {
   return !match || match[1].toLowerCase() !== "false";
 }
 
-function WorldCalendar(hook, inputText, localOnly) {
+function WorldCalendar(hook, inputText, localOnly, reportDate) {
   "use strict";
 
   const ZERO_WIDTH_SPACE = "\u200B";
@@ -6013,5 +6062,9 @@ function WorldCalendar(hook, inputText, localOnly) {
     ? onInput(localInput ? command : parseCalendarCommand(text))
     : hook === "context" ? onContext() : onOutput();
   updateCalendarCard();
+  reportDate?.(clock.absoluteDay, (dateText) => {
+    const parsed = parseEditableDate(dateText);
+    return parsed ? dateToOrdinal(parsed.date) : null;
+  });
   return output || ZERO_WIDTH_SPACE;
 }
