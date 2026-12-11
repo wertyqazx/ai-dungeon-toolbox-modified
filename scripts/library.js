@@ -35,6 +35,63 @@ globalThis.WorldCalendarSettings = {
   SEASONS_ENABLED: true
 };
 
+// Toolbox defaults for new adventures. Edit values before starting an adventure.
+const ToolboxSettings = {
+  "Hidden": {
+    // Generate the opening from Prompt Cards.
+    "Dynamic Opening": false
+  },
+  "Tool": {
+    // Target word count for tool outputs.
+    "Tool Output Size": 150,
+    "Reminder Text": false, // Whether reminder and help comments should be included when using tools generally
+    "Snapshot Visible": false, // Whether outputs for the snapshot tool default to being visible
+    "Mindview Visible": false, // Whether outputs for the mindview tool default to being visible
+    "Story Speed Instructions": false, // Whether speed instructions will be included in context
+    "Speed Multiplier": 1, // The story speed prompted, when enabled. Rounds to the nearest of: 0.1, 0.25, 0.5, 1, 2, 4, 10,
+    "Ideas Choice Size": 25, // The number of words used for each Ideas choice.
+    "Scene Instruction Fade": 4, // The number of additional outputs scene instructions remain visible for. 0 means just the output produced by the command sees the instructions.
+    "Prompt Cards": true, // Whether the Card tool defaults to making story cards or prompt cards,
+    "Full-Title Triggers": true, // Whether the Card tool uses narrowly-matching triggers (the entire card title), or broadly-matching triggers (individual title words)
+    "Motive Size": 25, // The number of words used by the Motive tool's outputs.
+    "Motive Cap": 1, // The number of motives each character is allowed before old ones get removed.
+    "Motive Fade": 5, // After how many actions a motive is automatically removed. Set to 0 or -1 for never.
+    "Reflect Size": 35, // The number of words used by the Reflect tool's outputs.
+    "Reflect Cap": 3, // The number of reflections each character is allowed before old ones get removed.
+    "Reflect Fade": 10, // After how many actions a reflection is automatically removed. Set to 0 or -1 for never.
+  },
+  "Context": {
+    "AI Card Management": false, // Whether AI Card Management is enabled.
+    "Prompt Load/Unload Notifications": false, // Whether messages listing prompts loaded/unloaded are included in outputs.
+    "Improved Story Summarization": true, // Whether story text that exceeds the user's context window will automatically get compressed into summary cards.
+    "Compression Ratio": 10, // The approximate compression ratio used, e.g., compressing 2000 tokens of context into a 200-word summary.
+    "Summary Summarization": true, // Whether summaries will be summarized into a more condensed form when required to fit everything into context.
+    "Second-Order Compression Ratio": 5, // The compression ratio used when summarizing summaries
+    "Prompt Depth": 12, // How many paragraphs (lines with text on them) prompts and instructions are placed behind.
+    "Instructions Behind Prompt Cards": true, // Whether instructions are placed above prompt cards or below them.
+    // The remainder of these options determine whether or not certain elements of context are added by Toolbox
+    "Default Instructions": false, // Toolbox's built-in AI-instructions
+    "Prompt Cards": true, // All cards with Prompt at the start of their Type line
+    "Basic Personification": true, // Basic instructions to treat characters deeply and as realistic people.
+    "Advanced Personification": false, // Additional instructions added to the end of each character's story card or prompt card.
+    "Echo Ban": true, // Strong instructions to not repeat earlier parts of the story.
+    "Imperative": false, // Extremely strong instructions to not repeat and keep progressing the story. Only use when needed.
+    "Boundary Markers": true, // Small text markers that help the AI separate background information, instructions, and story.
+  },
+  "Misc": {
+    "Context Size Warning": true, // Whether the player will receive context use warnings
+    "Context Warning Frequency": 10, // How frequently warnings can occur
+    "Output Trimming": true, // Whether output text is normalized to always include proper spacing and line-endings.
+    "Paragraph Breaks": true, // Whether linebreaks are added at the end of outputs.
+    // With Paragraph Breaks enabled, add a line break after a final paragraph
+    // longer than this many sentences. Set to -1 to disable the threshold.
+    "Paragraph Break Length": 3
+  },
+  // Full Prompt Card titles, including any leading emoji.
+  // Applied when Prompt Load Order is first created with AI Card Management enabled.
+  LockedPromptCards: []
+};
+
 const TOOLBOX_LOCAL_TOOLS = {
   Help: { symbol: "📕", commands: ["help", "h"] },
   List: { symbol: "📋", commands: ["list", "l"] },
@@ -69,62 +126,12 @@ function toolbox(phase, calendarAction = null, calendarContext = "", { localTool
   const upgrading = ![VERSION, "3.34-modified.1"].includes(state.toolbox?.version);
   state.toolbox ??= {};
 
-  // When using Toolbox in your scenario, the only object you should change is state.toolbox.defaultSettings. Do not change any of the text in quotations; only change numbers and true|false values.
   if (upgrading) state.toolbox.defaultSettings = {
-    "Hidden": {
-      // Whether the scenario's normal opening will be replaced by one dynamically created from available prompt cards.
-      "Dynamic Opening": false
-    },
-    "Tool": {
-      // The number of tokens the AI is asked to output when using tools. Decrease for shorter outputs. Increase for longer.
-      // Longer outputs risk getting cut off or being incomplete. Generally this should match the player's output size.
-      "Tool Output Size": 150,
-      "Reminder Text": false, // Whether reminder and help comments should be included when using tools generally
-      "Snapshot Visible": false, // Whether outputs for the snapshot tool default to being visible
-      "Mindview Visible": false, // Whether outputs for the mindview tool default to being visible
-      "Story Speed Instructions": false, // Whether speed instructions will be included in context
-      "Speed Multiplier": 1, // The story speed prompted, when enabled. Rounds to the nearest of: 0.1, 0.25, 0.5, 1, 2, 4, 10,
-      "Ideas Choice Size": 25, // The number of words used for each Ideas choice.
-      "Scene Instruction Fade": 4, // The number of additional outputs scene instructions remain visible for. 0 means just the output produced by the command sees the instructions.
-      "Prompt Cards": true, // Whether the Card tool defaults to making story cards or prompt cards,
-      "Full-Title Triggers": true, // Whether the Card tool uses narrowly-matching triggers (the entire card title), or broadly-matching triggers (individual title words)
-      "Motive Size": 25, // The number of words used by the Motive tool's outputs.
-      "Motive Cap": 1, // The number of motives each character is allowed before old ones get removed.
-      "Motive Fade": 5, // After how many actions a motive is automatically removed. Set to 0 or -1 for never.
-      "Reflect Size": 35, // The number of words used by the Reflect tool's outputs.
-      "Reflect Cap": 3, // The number of reflections each character is allowed before old ones get removed.,
-      "Reflect Fade": 10, // After how many actions a reflection is automatically removed. Set to 0 or -1 for never.
-
-    },
-    "Context": {
-      "AI Card Management": false, // Whether AI Card Management is enabled.
-      "Prompt Load/Unload Notifications": false, // Whether messages listing prompts loaded/unloaded are included in outputs.
-      "Improved Story Summarization": true, // Whether story text that exceeds the user's context window will automatically get compressed into summary cards.
-      "Compression Ratio": 10, // The approximate compression ratio used, e.g., compressing 2000 tokens of context into a 200-word summary.
-      "Summary Summarization": true, // Whether summaries will be summarized into a more condensed form when required to fit everything into context.
-      "Second-Order Compression Ratio": 5, // The compression ratio used when summarizing summaries
-      "Prompt Depth": 12, // How many paragraphs (lines with text on them) prompts and instructions are placed behind.
-      "Instructions Behind Prompt Cards": true, // Whether instructions are placed above prompt cards or below them.
-      // The remainder of these options determine whether or not certain elements of context are added by Toolbox
-      "Default Instructions": false, // Toolbox's built-in AI-instructions
-      "Prompt Cards": true, // All cards with Prompt at the start of their Type line
-      "Basic Personification": true, // Basic instructions to treat characters deeply and as realistic people.
-      "Advanced Personification": false, // Additional instructions added to the end of each character's story card or prompt card.
-      "Echo Ban": true, // Strong instructions to not repeat earlier parts of the story.
-      "Imperative": false, // Extremely strong instructions to not repeat and keep progressing the story. Only use when needed.
-      "Boundary Markers": true, // Small text markers that help the AI separate background information, instructions, and story.
-    },
-    "Misc": {
-      "Context Size Warning": true, // Whether the player will receive context use warnings
-      "Context Warning Frequency": 10, // How frequently warnings can occur
-      "Output Trimming": true, // Whether output text is normalized to always include proper spacing and line-endings.
-      "Paragraph Breaks": true, // Whether linebreaks are added at the end of outputs.
-      // If Add Paragraph Break is true and Paragraph Break Length is greater than -1
-      // the last paragraph of the output will automatically have a line break added to the end
-      // if it is more than that many sentences long
-      "Paragraph Break Length": 3
-    }
-  }
+    Hidden: { ...ToolboxSettings.Hidden },
+    Tool: { ...ToolboxSettings.Tool },
+    Context: { ...ToolboxSettings.Context },
+    Misc: { ...ToolboxSettings.Misc }
+  };
   // Past here, the code is largely undocumented and disorganized. Proceed at your peril.
   if (upgrading && state.toolbox.defaultSettingsOverride) {
     for (const [key, value] of Object.entries(state.toolbox.defaultSettingsOverride)){
@@ -1877,26 +1884,28 @@ ${tools.map(t => `${t.sym} ${t.name} - :${t.commands[0]} or :${t.commands[1]} - 
       });
     }
 
-    // Replace placeholders in story card titles
+    // Resolve titles before matching the initial Prompt Load Order.
     if (state.placeholders) {
-      state.placeholders.forEach(p => {
-        storyCards.forEach(c => {
-          if (c.title.includes(`\${${p.question}}`)) 
-            c.title = c.title.replaceAll(`\${${p.question}}`, p.answer);
-        })
-      });
+      storyCards.forEach(card => { card.title = resolveTitlePlaceholders(card.title); });
     }
 
     if(history.length === 0) {
-      // placeholders can be large. Get rid of them to improve performance.
-      delete state.placeholders;
-
       if (applyDynamicOpening && Settings.getValue("Hidden", "Dynamic Opening")) {
         globalThis.text = getDynamicOpening();
       };
     } else {
       state.message = "🧰 Toolbox Modified Initialized 🧰";
     }
+
+    if (!getCard("Prompt Load Order", "Settings")) newPromptSequenceCard();
+    if (history.length === 0) delete state.placeholders;
+  }
+
+  function resolveTitlePlaceholders(title) {
+    for (const { question, answer } of state.placeholders ?? []) {
+      title = title.replaceAll(`\${${question}}`, () => answer);
+    }
+    return title;
   }
 
   function initializeState(){
@@ -3696,13 +3705,18 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
 
   function newPromptSequenceCard(cards = promptCardsById()) {
     const rows = Array.from(cards, ([id, card]) => [id, card.title.trim()]);
-    state.toolbox.promptSequenceCards = rows;
-    return newCard(
+    const isFirstOrder = state.toolbox.promptSequenceCards == null && state.toolbox.promptSequenceIds == null;
+    const locked = isFirstOrder && ToolboxSettings.LockedPromptCards.length && Settings.getValue("Context", "AI Card Management")
+      ? new Set(ToolboxSettings.LockedPromptCards.map(title => resolveTitlePlaceholders(title).trim()))
+      : new Set();
+    const card = newCard(
       "📋️ Prompt Load Order",
       "Settings",
-      rows.map(([, title]) => "Y - " + title).join("\n"),
+      rows.map(([, title]) => `${locked.has(title) ? "L" : "Y"} - ${title}`).join("\n"),
       PROMPT_ORDER_DESCRIPTION
     );
+    state.toolbox.promptSequenceCards = rows;
+    return card;
   }
 
   function resolvePromptOrder(entry, cards, previous) {
@@ -3722,15 +3736,15 @@ ${PROMPT_ORDER_DESCRIPTION}` : ""}
     return rows;
   }
 
-  function getPromptOrder() {
+  function getPromptOrder(createIfMissing = !localTool) {
     const cards = promptCardsById();
     const card = getCard("Prompt Load Order", "Settings");
-    if (!card && localTool) return Array.from(cards.keys(), id => ({ id, status: "Y" }));
+    if (!card && !createIfMissing) return Array.from(cards.keys(), id => ({ id, status: "Y" }));
     return resolvePromptOrder((card ?? newPromptSequenceCard(cards)).entry, cards, previousPromptOrder(cards));
   }
 
-  function getPromptSequence() {
-    return getPromptOrder().filter(({ status }) => status === "Y" || status === "L").map(({ id }) => id);
+  function getPromptSequence(createIfMissing) {
+    return getPromptOrder(createIfMissing).filter(({ status }) => status === "Y" || status === "L").map(({ id }) => id);
   }
 
   function preservePromptRestrictionOnRetry(oldId, newId) {
@@ -4805,7 +4819,7 @@ ${text}`;
   }
 
   function estimatePromptSize(){
-    const visible = new Set(getPromptSequence());
+    const visible = new Set(getPromptSequence(false));
     return storyCards.filter(c => visible.has(c.id)).reduce((acc, c) => acc + c.title.length + c.entry.length, 0);
   }
 

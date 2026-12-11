@@ -20,21 +20,22 @@ function scriptPath(folder, name) {
   return fs.existsSync(lowercase) ? lowercase : path.join(folder, name);
 }
 
-function makeGame({ state = {}, history = initialHistory, storyCards = [], maxChars = 24000, folder = source, historyWindow = Infinity, memoryLength = 0 } = {}) {
+function makeGame({ state = {}, history = initialHistory, storyCards = [], maxChars = 24000, folder = source, historyWindow = Infinity, memoryLength = 0, configureLibrary = '' } = {}) {
   let cards = clone(storyCards);
   let persistent = clone(state);
   let actions = clone(history);
   let id = Math.max(-1, ...cards.map(c => c.id)) + 1;
   const logs = [];
   let cacheEfficiency = {};
-  if (!programs.has(folder)) {
+  let scripts = configureLibrary ? null : programs.get(folder);
+  if (!scripts) {
     const library = fs.readFileSync(scriptPath(folder, 'Library.js'), 'utf8');
-    const scripts = Object.fromEntries(['Input', 'Context', 'Output'].map(phase => [
+    scripts = Object.fromEntries(['Input', 'Context', 'Output'].map(phase => [
       phase,
-      new vm.Script((folder === upstream ? '' : '"use strict";\n') + library + '\n' +
+      new vm.Script((folder === upstream ? '' : '"use strict";\n') + library + '\n' + configureLibrary + '\n' +
         fs.readFileSync(scriptPath(folder, phase + '.js'), 'utf8'), { filename: phase + '.js' })
     ]));
-    programs.set(folder, scripts);
+    if (!configureLibrary) programs.set(folder, scripts);
   }
   function hook(phase, text, returnResult = false) {
     const info = { actionCount: actions.length, maxChars, memoryLength };
@@ -58,7 +59,7 @@ function makeGame({ state = {}, history = initialHistory, storyCards = [], maxCh
         sandbox.storyCards.splice(index, 1);
       }
     };
-    const result = programs.get(folder)[phase].runInNewContext(sandbox, {timeout: 2000});
+    const result = scripts[phase].runInNewContext(sandbox, {timeout: 2000});
     assert.equal(typeof result.text, 'string');
     cards = clone(sandbox.storyCards);
     persistent = clone(sandbox.state);
@@ -812,6 +813,59 @@ test('Smart Context loads and unloads with notifications disabled', () => {
   const loaded = g.output('A dog barks.\n\nLoad: Inn');
   assert.doesNotMatch(loaded, /Load:|📥/);
   assert.match(g.context(), /OLD_GREEN_LAMP/);
+});
+
+test('scenario defaults lock matching Prompt Cards on first creation after title substitution', () => {
+  const g = makeGame({
+    history: [],
+    state: { placeholders: [{ question: 'Name', answer: 'Mara Vale' }] },
+    configureLibrary: `
+      ToolboxSettings.Hidden['Dynamic Opening'] = true;
+      ToolboxSettings.Context['AI Card Management'] = true;
+      ToolboxSettings.Tool['Ideas Choice Size'] = 35;
+      ToolboxSettings.LockedPromptCards = ${JSON.stringify([
+        '🧍 ${Name} - Character (Protagonist)', ' 🏡 Tower - Location ', 'Hidden - Location', 'Later - Location'
+      ])};`
+  });
+  g.add({ title: '🧍 ${Name} - Character (Protagonist)', type: 'Prompt - Character', entry: '> Name: Mara Vale' });
+  g.add({ title: '🏡 Tower - Location', type: 'Prompt - Location', entry: '> Marker: LOCKED_TOWER' });
+  g.add({ title: 'Docks - Location', type: 'Prompt - Location', entry: '> Marker: LOADED_DOCKS' });
+  g.add({ title: 'Hidden - Location', type: 'Location' });
+
+  assert.match(g.hook('Input', 'Original opening'), /^\[Start /);
+  assert.match(g.settings('Tool').entry, /Set Ideas Choice Size: 35/);
+  const order = '📋️ Prompt Load Order';
+  assert.equal(g.name(order).entry, [
+    'L - 🧍 Mara Vale - Character (Protagonist)', 'L - 🏡 Tower - Location', 'Y - Docks - Location'
+  ].join('\n'));
+  assert.match(g.context(), /LOCKED_TOWER/);
+  g.output('The bell rings.\n\nUnload: Tower');
+  assert.match(g.name(order).entry, /^L - 🏡 Tower - Location$/m);
+
+  g.name(order).entry = g.name(order).entry.replace('L - 🏡 Tower', 'B - 🏡 Tower');
+  g.add({ title: 'Later - Location', type: 'Prompt - Location' });
+  assert.doesNotMatch(g.retry('The door opens.')[0], /LOCKED_TOWER/);
+  assert.match(g.name(order).entry, /^B - 🏡 Tower - Location$/m);
+  assert.match(g.name(order).entry, /^Y - Later - Location$/m);
+});
+
+test('initial locks respect effective AI Card Management and are skipped if the order is recreated', () => {
+  const configureLibrary = `
+    ToolboxSettings.Context['AI Card Management'] = true;
+    ToolboxSettings.LockedPromptCards = ['Tower - Location'];`;
+  const g = makeGame({ configureLibrary, state: {
+    toolbox: { defaultSettingsOverride: { Context: { 'AI Card Management': false } } }
+  } });
+  g.add({ title: 'Tower - Location', type: 'Prompt - Location' });
+  g.context();
+  const order = '📋️ Prompt Load Order';
+  assert.equal(g.name(order).entry, 'Y - Tower - Location');
+  g.set('Context', 'Enable AI Card Management', 'true');
+  g.context();
+  assert.equal(g.name(order).entry, 'Y - Tower - Location');
+  g.cards.splice(g.cards.indexOf(g.name(order)), 1);
+  g.context();
+  assert.equal(g.name(order).entry, 'Y - Tower - Location');
 });
 
 test('Prompt Load Order exposes only Y and N to AI Card Management', () => {
