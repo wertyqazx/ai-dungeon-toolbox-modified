@@ -101,7 +101,9 @@ In **Story Cards → Prompt Load Order**, edit the letter before a card’s name
 | `L` (Locked) | Loaded | Only the player can change it. |
 | `B` (Blocked) | Hidden | Only the player can change it. |
 
-Locked and blocked cards keep their statuses when Toolbox refreshes the order or a card is renamed. New Prompt Cards start at `Y`. The status controls the Prompt Cards layer of Toolbox’s context, including when AI Card Management is off.
+For a new adventure, edit `ToolboxSettings` next to `WorldCalendarSettings` at the top of [`scripts/library.js`](scripts/library.js). With `AI Card Management` enabled, `ToolboxSettings.LockedPromptCards` sets matching cards to `L` when Toolbox first creates `Prompt Load Order`. Enter full titles, including any leading emoji. Title placeholders can use the same `${...}` text as the cards.
+
+Locked and blocked cards keep their statuses when Toolbox refreshes the order or a card is renamed. Prompt Cards added after initialization start at `Y`. The status controls the Prompt Cards layer of Toolbox’s context, including when AI Card Management is off.
 
 ### Optimized Context
 
