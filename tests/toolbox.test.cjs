@@ -410,7 +410,7 @@ test('Character assigns the first protagonist and ignores model-written roles in
     assert.doesNotMatch(g.name('🧍 Character').entry, /^> Role:/m);
     g.name('🧍 Character').entry += '\n> Role: Legacy role field';
     const response = modelCard.replace('Title: Mara', 'Title: Mara - Character (Love Interest)')
-      + '\nRole: Хранитель маяка (старшая смена)\nRole: Ignored duplicate';
+      + '\nRole: Lighthouse Keeper (Senior Shift)\nRole: Ignored duplicate';
     const [, prompt] = g.turn(':card -' + flag + ' -t=Character Mara', response);
     assert.doesNotMatch(prompt, /^Role:|Legacy role field/m);
     const title = 'Mara - Character (Protagonist)';
@@ -420,7 +420,7 @@ test('Character assigns the first protagonist and ignores model-written roles in
     if (flag === 's') {
       assert.equal(card.entry.split('\n')[1], title);
       assert.match(card.keys, /Mara/);
-      assert.doesNotMatch(card.keys, /Хранитель|Character/);
+      assert.doesNotMatch(card.keys, /Keeper|Character/);
     } else {
       assert.equal(card.keys, '');
       assert.match(g.name('📋️ Prompt Load Order').entry, /Y - 🧍 Mara - Character \(Protagonist\)/);
@@ -507,15 +507,15 @@ test('bare -s forces Story Card and -p forces Prompt Card with both preferences'
 
 test('quoted custom types, Special Instructions, field sizes and dynamic names', () => {
   const g = makeGame().init();
-  g.add({ title: '🛶 Речной маршрут', type: 'Template',
+  g.add({ title: '🛶 River Route', type: 'Template',
     entry: '> Name: Name this route.\n> !{Waypoint Name}: Explain arrival conditions. Size: 18\n> Special Instructions: Include canal locks.' });
-  const [, context] = g.turn('> You say, ":card -s -t="Речной маршрут" Canal".',
+  const [, context] = g.turn('> You say, ":card -s -t="River Route" Canal".',
     'Title: Canal\nName: Canal\nNorth Lock: Opens at dawn\nSouth Bend: Shallow near shore');
   assert.match(context, /\$\{Waypoint Name\}:.*18 words/);
   assert.match(context, /Special Instructions: Include canal locks/);
-  assert.doesNotMatch(context, /🛶 Речной маршрут.*Explain/s);
+  assert.doesNotMatch(context, /🛶 River Route.*Explain/s);
   const card = g.name('Canal');
-  assert.equal(card.type, 'Речной маршрут');
+  assert.equal(card.type, 'River Route');
   assert.match(card.entry, /North Lock: Opens at dawn/);
   assert.doesNotMatch(card.entry, /Special Instructions|Size|Waypoint Name/);
 });

@@ -1,59 +1,66 @@
-# Toolbox Modified + Simple Calendar — отчёт о проверке
+# Toolbox Modified + Simple Calendar verification report
 
-Интеграция основана на предоставленном Toolbox Modified `3.34-modified.2` и календарном движке Simple Calendar от wertyqazx (Jubami), коммит `0ee8c2dc965a23d238b25c8cbf66c393ead0c125`. В рабочие скрипты включён только календарный движок. Оригинальные лицензии MIT сохранены. [Исходник Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar/tree/0ee8c2dc965a23d238b25c8cbf66c393ead0c125)
+This integration combines Toolbox Modified `3.34-modified.2` with the calendar engine from [Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar/tree/0ee8c2dc965a23d238b25c8cbf66c393ead0c125) by wertyqazx (Jubami), revision `0ee8c2dc965a23d238b25c8cbf66c393ead0c125`. The runtime includes only the calendar engine from that project. Both original MIT licenses remain in place.
 
-## Что изменено для совместной работы
+## Integration decisions
 
-| Пересечение | Решение |
+| Area | Behavior |
 | --- | --- |
-| Оба скрипта обрабатывали `:help` | `:help` и `:h` печатают справку Toolbox, затем Simple Calendar. При включённом календаре `:time help` открывает его отдельную справку. |
-| Свежая установка календаря | Карточка ⏳ Simple Calendar создаётся в категории Settings с `Enabled: false`. При обновлении карточки World Calendar сохраняются её дата, эра, состояние и лимит автоматического пропуска. |
-| Календарная команда и запланированный инструмент Toolbox могли запуститься на одном ходе | Календарная команда получает ход. План Toolbox остаётся доступен для следующего подходящего действия. Smart Summary проводит свои генерации на отдельных ходах. |
-| Блок даты мог превысить лимит или вытеснить нужный текст после сборки контекста | Блок включается в общий расчёт контекста до обрезки. При сжатии истории используются исходные инструкции Toolbox. |
-| Длительный пропуск должен начать новую сцену, а ночной — продолжить текущую | Длительный пропуск убирает сырую прошлую сцену из запроса. Постоянная память, карточки, Author’s Note и помещающиеся сводки остаются доступны. Ночной пропуск сохраняет недавнюю историю. |
-| Системные сообщения календаря и карточка конфигурации пересекались с обработкой истории и лора | Служебные ответы и метки транзакций остаются в истории для интерфейса и Undo, а сборщик контекста исключает их из повествования. Simple Calendar исключён из выбираемых Toolbox карточек лора. |
+| Shared help command | `:help` and `:h` show Toolbox help followed by Simple Calendar help. When the calendar is enabled, `:time help` shows calendar help alone. |
+| Installation and upgrades | A new ⏳ Simple Calendar card appears under Settings with `Enabled: false`. Upgrading a World Calendar card preserves the date, era, enabled state and automatic skip limit. |
+| Calendar commands and scheduled tools | Calendar commands take precedence. Scheduled tools remain eligible for the next suitable action. Smart Summary runs its generations on separate turns. |
+| Context limits | Toolbox counts the date block in the context budget before trimming. History compression uses the original Toolbox instructions. |
+| Scene transitions | Long skips remove the raw previous scene from the prompt while retaining persistent memory, cards, Author’s Note and summaries that fit. Overnight skips preserve recent history. |
+| Calendar messages and configuration | Service responses and transaction markers stay in history for display and Undo. The context builder excludes them from the narrative. Toolbox excludes the calendar configuration card from lore selection. |
 
-Календарные команды, арифметика, сроки подтверждения и отката, поля карточки и числовые значения настроек сохранены. Промпт календаря для модели сравнен с оригиналом. Скрипты Toolbox продолжают использовать прежние модельные инструкции.
+The integration preserves calendar commands, arithmetic, confirmation and undo windows, card fields and numeric settings. The original calendar prompt served as the reference for comparison. Toolbox retains its existing model instructions.
 
-## Результаты
+## Test results
 
-- **Все 119 тестов прошли**. Это 85 проверок Toolbox, 24 календарные проверки и 10 проверок Optimized Context. Все четыре скрипта прошли `node --check`.
-- С оригинальным календарным движком побайтово сверены преобразованный ввод, модельный блок и результат для даты, ночного пропуска, пропусков на срок, подтверждения, отмены, Undo и ошибок диапазона. `:help` проверен отдельно, поскольку он объединён по требованиям.
-- Проверены високосные даты, границы месяцев, смена эры, редактирование карточки, сохранение прежних настроек, отключение, Retry, отмена через историю, расписание, Smart Context, Smart Summary и контекст с лимитом 1 450 символов.
-- Тесты запускают хуки по отдельности и моделируют хранилище Story Cards и ответы ИИ. Контракт хуков и ограничения контекста сверены с документацией. Живой прогон в AI Dungeon и генерация реальной моделью остаются непроверенными. [Документация Scripting API](https://help.aidungeon.com/scripting#scripting-api)
+The English documentation and fixture update passed **127 of 127 tests** under Node.js v24.24.0. All four runtime scripts passed `node --check`.
 
-## Перспектива протагониста
+The original integration run used Node.js v24.22.3. All 119 tests passed, covering 85 Toolbox cases, 24 calendar cases and 10 Optimized Context cases. All four scripts passed syntax checks.
 
-Проверены полное имя из названия карточки, размещение в Core Instructions, все сочетания Default Instructions и Basic Personification, сохранение AI Instructions сценария и тесное окно контекста. Команда `:protagonist` передаёт уведомление с обоими полными именами модели и сохраняет его перед повествованием. Проверены следующий контекст, порядок событий, настройки Style, Retry после применения смены, удаление дубликатов из ответа модели, повторный выбор того же персонажа, обратное переключение и первый выбор случайного героя. Контрольные промпты генерации карточек, Update и обоих типов Smart Summary исключают правило для Core Instructions.
+- Byte-for-byte comparisons with the original calendar engine covered transformed input, model context and output for date queries, overnight skips, timed skips, confirmation, cancellation, Undo and range errors. Combined `:help` output was checked separately.
+- Additional cases covered leap dates, month boundaries, era changes, card edits, previous settings, disabling the calendar, Retry, history-based undo, scheduling, Smart Context, Smart Summary and a 1,450-character context limit.
+- The tests invoke each hook separately and simulate Story Card storage and model responses. The hook contract and context limits were checked against the [Scripting API documentation](https://help.aidungeon.com/scripting#scripting-api). Live AI Dungeon sessions and real model generation remain unverified.
 
-## Шаблон Character
+## Protagonist perspective
 
-Проверены произвольная роль в названии Story Card и Prompt Card, отсутствие отдельного поля Role в Entry и применение отредактированной роли при смене формата. Проверены определение протагониста, смена героя командой `:protagonist`, синхронизация заголовка Story Card, операции AI Card Management и сохранение статусов Prompt Load Order при переименовании. Регрессионные тесты подтверждают прежнюю обработку Role при свободной генерации и в других шаблонах.
+Tests cover extraction of the full name from the card title, placement in Core Instructions, all combinations of Default Instructions and Basic Personification, preservation of scenario AI Instructions and tight context limits. The `:protagonist` command sends both full names to the model and saves the notice before the narrative.
+
+Coverage includes subsequent context, event order, Style settings, Retry after a switch, duplicate notices in model output, selecting the same character, switching back and choosing a random first protagonist. Card generation, Update and both Smart Summary prompt types exclude the perspective rule.
+
+## Character template
+
+Earlier tests covered custom roles in Story Card and Prompt Card titles and edits during format changes. The current Character template assigns protagonist or supporting status automatically and ignores model-supplied roles. Tests check that Entry omits a separate Role field, `:protagonist` switches characters, Story Card titles stay synchronized and AI Card Management and Prompt Load Order retain the correct state across renames. Regression tests cover Role handling in free-form generation and other templates.
 
 ## Smart Summary
 
-Оригинал сверен с коммитом Toolbox v3.34 `b75a455261b234e4958f1f33999a9a6518aec115`. В прежней сборке объём готовых сводок сам по себе запускал новую компрессию, а вторичная могла выбирать уже сжатые карточки. При сдвиге окна истории поиск окончания сводки по повторяющейся строке также мог привязаться к другому действию.
+The reference was Toolbox v3.34 at `b75a455261b234e4958f1f33999a9a6518aec115`. In the earlier build, the volume of saved summaries alone could trigger compression. Secondary compression could select already compressed cards. When the history window moved, a repeated ending line could also point to the wrong action.
 
-С эталоном побайтово сравнены промпты первичной, вторичной и запасной первичной компрессии. Локальная имитация 280 ходов с окном истории в 64 действия проверила 19 первичных и 6 вторичных пакетов. Суммаризированные 266 событий встретились в исходных пакетах и сохранённых сводках ровно по одному разу, последние 14 остались в контексте в исходном порядке. Прогон использовал детерминированные ответы модели для проверки выбора, границ и переноса событий между карточками.
+Primary, secondary and fallback primary prompts were compared byte for byte with the reference. A local simulation ran 280 turns with a 64-action history window, producing 19 primary batches and 6 secondary batches. Each of the 266 summarized events appeared exactly once in the source batches and once in the saved summaries. The last 14 events stayed in context in their original order. Deterministic model responses allowed checks of selection, boundaries and event transfer between cards.
 
-Сохранены проверки пустых и устаревших ответов, полного вхождения исходных карточек в промпт и совместимости со старыми Ending Line и Ending Index. Добавлены проверки автоматического и ручного восстановления, Retry, Undo, изменения и удаления текста внутри диапазона, совпадающих концов и целых фрагментов, частичного и полного выхода диапазона за окно истории и наследования метаданных при вторичной суммаризации. В локальном тесте `:summary repair` возвращает из Input `stop: true` и сохраняет отчёт в `state.message`.
+Tests cover empty and stale responses, inclusion of complete source cards in prompts and compatibility with legacy Ending Line and Ending Index fields. Recovery cases include automatic and manual repair, Retry, Undo, edits and deletions inside a range, identical endings and passages, ranges partly or entirely outside the history window and metadata inheritance during secondary summarization. In the local test, `:summary repair` returns `stop: true` from Input and saves the report in `state.message`.
 
 ## Prompt Load Order
 
-Проверены все четыре статуса при сборке контекста, списки доступных действий для AI Card Management, команды модели по имени карточки и владельцу, уведомления и ручная смена статусов при выключенном AI Card Management. Дополнительно проверено сохранение ограничений при автоматическом обновлении списка, перестановке, переименовании, повторном использовании названия, совпадающих названиях, временной смене типа карточки и замене сгенерированной карточки через Retry.
+Tests cover all four statuses during context assembly, available AI Card Management actions, model commands by card name and owner, notifications and manual status changes with AI Card Management disabled. Restrictions persist across automatic refreshes, reordering, renaming, title reuse, duplicate titles, temporary card type changes and replacement of a generated card through Retry.
 
 ## Optimized Context
 
-AI Dungeon объявил `info.useCacheEfficient` в обновлении от 5 февраля 2026 года. Справочник сообщества указывает это булево поле для Context. Официальный справочник описывает порядок хуков, но не уточняет наличие поля в каждом из них. [Обновление Scripting API](https://play.aidungeon.com/whats-new/patch/patch:100000819) · [Описание поля в Context](https://worldsmythe.github.io/blog/intro-to-ai-dungeon-scripting/)
+AI Dungeon announced `info.useCacheEfficient` in the [February 5, 2026 Scripting API update](https://play.aidungeon.com/whats-new/patch/patch:100000819). The [community reference](https://worldsmythe.github.io/blog/intro-to-ai-dungeon-scripting/) lists this Boolean field for Context. The official reference describes hook order without specifying field availability in every hook.
 
-При включённом режиме Context пропускает текст без изменений, а Input и Output выполняют доступные команды. Проверены выдача справки, списка и связей без запуска обычного цикла Toolbox, выбор предыдущего варианта Ideas, чтение даты и сохранение ожидающего пропуска, отмена, Undo и повтор его результата через Retry. Проверено, что карточки, настройки, сводки и расписание сохраняются, а модельные команды возобновляются после отключения режима. Если на первом Input после переключения поля нет, новое значение вступает в силу с первого хука, который его передаст. Тесты охватывают и этот порядок вызовов, включая возобновление на Continue с очередью предыдущего хода.
+With Optimized Context enabled, Context passes text through unchanged. Input and Output handle supported commands. Tests cover help, lists and relationships outside the normal Toolbox cycle, selection of a previous Ideas option, reading the date while preserving a pending skip, cancellation, Undo and replaying its result through Retry.
 
-## Воспроизведение
+Cards, settings, summaries and schedules persist. Model-driven commands resume when the mode is disabled. If the first Input after a switch lacks the flag, the new value takes effect in the first hook that receives it. Tests cover this order and resuming on Continue with a queue from the previous turn.
 
-Запустите команду из корня репозитория. Использован Node.js v24.22.3. Установка зависимостей и доступ к сети не нужны.
+## Reproducing the tests
+
+Run the following command from the repository root. No dependency installation or network access is required.
 
 ```sh
 node --test tests/toolbox.test.cjs
 ```
 
-Папка `tests/` содержит исходник стенда и фикстуры. В `tests/upstream-calendar/` сохранены оригинальный календарный движок с исходными настройками и минимальные тестовые обёртки. В `tests/upstream-v3.34/` находятся эталонные скрипты FaraC.
+The `tests/` directory contains the harness and fixtures. The `tests/upstream-calendar/` directory contains the original calendar engine with its original settings and minimal test wrappers. The `tests/upstream-v3.34/` directory contains FaraC’s reference scripts.

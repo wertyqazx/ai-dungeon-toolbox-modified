@@ -50,11 +50,17 @@ Enter Toolbox commands as **Do** or **Say** actions. Start a command with a colo
 | `:list` | `:l` | List available Toolbox commands. |
 | `:summary repair` | — | Check and repair saved Smart Summary boundaries in Input. |
 
-Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Add a template with `-t`, for example `:card -s -t=character Mara` or `:card -s -t="Trade Route" Amber Road`. Omit `-t` for free-form generation. Edit the **Component – Character**, **Component – World**, and **Component – Story** template cards in Story Cards. In compatible tool output, edit **Visible to AI? (Y/N)** to control whether Toolbox inserts that output as an aside.
+Use `:card -s Mara` for a Story Card or `:card -p Mara` for a Prompt Card. Use `-t=character` to select the Character template, as in `:card -s -t=character Mara`. Quote multi-word names, as in `:card -s -t="Trade Route" Amber Road`. Omit `-t` for free-form generation.
+
+In compatible tool output, edit **Visible to AI? (Y/N)** to control whether Toolbox inserts that output as an aside.
 
 The **Character** template assigns the status in the title for both card formats. With no existing Character Prompt Cards and no current protagonist, Toolbox creates `Mara - Character (Protagonist)`. Otherwise, the new character gets `(Supporting Character)`. Use `:protagonist` to change who you play.
 
-Editable templates appear in Story Cards under the single custom type `Template`. The optional `Prompt Category: Character`, `Prompt Category: World`, or `Prompt Category: Story` line in Notes controls the generated Prompt Card type. The default is `World`. Existing `Component - …` templates move to `Template` when Toolbox next runs in normal mode.
+In **Story Cards**, open one of the 14 built-in templates under the custom type `Template` and edit its **Entry**. To create a template, give it a name such as `Trade Route`, set **Custom Type** to `Template`, and leave **Triggers** empty. Add one `> Field: instruction` line per field in **Entry**.
+
+To choose the generated Prompt Card’s category, set one line in **Notes** to `Prompt Category: Character`, `Prompt Category: World`, or `Prompt Category: Story`. If the line is missing, Toolbox uses `World`.
+
+On the next run in normal mode, Toolbox automatically converts legacy `Component - …` templates to `Template` and preserves their category in **Notes**.
 
 For narrative generation, Toolbox adds `The story is told from Mara Elara Vale's perspective.` to **Core Instructions** when the card is named `Mara Elara Vale - Character (Protagonist)`. The rule works with Default Instructions and Basic Personification disabled. When `:protagonist` (`:p`) switches between two named protagonists, Toolbox sends a bracketed notice to the model before generation and inserts it at the start of the saved response. The notice uses both full card names, stays in story history for later context, and appears once in a retried response. The prompt opens the scene from the new character's perspective and continues from the last event. The existing **Style** card governs grammatical person and tense.
 
@@ -115,7 +121,7 @@ Toolbox context assembly, model-based tools, schedules, `:skip` and `:yes` resum
 
 ## Documentation and tests
 
-- [Detailed guide in Russian](Toolbox-Modified-Guide.md)
+- [User guide](Toolbox-Modified-Guide.md)
 - [Verification report](Toolbox-Modified-Verification.md)
 
 Run the tests from the repository root with Node.js. The suite includes reference fixtures from Toolbox v3.34 and Simple Calendar and exercises all three hooks locally.

@@ -1,91 +1,91 @@
 # Toolbox Modified + Simple Calendar
 
-Сборка объединяет Toolbox Modified `3.34-modified.2` на базе Toolbox v3.34 от **FaraC** и Simple Calendar от **wertyqazx (Jubami)**. Оба скрипта распространяются по MIT. [Toolbox v3.34](https://github.com/FaraC-scripts/Toolbox/tree/b75a455261b234e4958f1f33999a9a6518aec115) · [Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar/tree/0ee8c2dc965a23d238b25c8cbf66c393ead0c125) · [Лицензия Toolbox](LICENSE) · [Лицензия Calendar](LICENSE-World-Calendar.txt)
+This build combines Toolbox Modified `3.34-modified.2`, based on [Toolbox v3.34](https://github.com/FaraC-scripts/Toolbox/tree/b75a455261b234e4958f1f33999a9a6518aec115) by **FaraC**, with [Simple Calendar](https://github.com/wertyqazx/ai-dungeon-simple-calendar/tree/0ee8c2dc965a23d238b25c8cbf66c393ead0c125) by **wertyqazx (Jubami)**. Both use the MIT license. See the [Toolbox license](LICENSE) and [Calendar license](LICENSE-World-Calendar.txt).
 
-## Установка
+## Installation
 
-Включите скрипты и откройте Scripting Editor сценария. Вставьте содержимое файлов из [`scripts/`](scripts/) во вкладки `Library`, `Input`, `Context` и `Output`, затем сохраните. Если в сценарии уже установлен оригинальный Toolbox, замените его комплектом модификации и оставьте включённым один комплект. [Редактор скриптов AI Dungeon](https://help.aidungeon.com/scripting)
+Enable scripts in your scenario and open the [AI Dungeon Scripting Editor](https://help.aidungeon.com/scripting). Copy each file in [`scripts/`](scripts/) into the matching `Library`, `Input`, `Context` or `Output` tab and save. If you already use Toolbox, replace it so only one copy runs.
 
-При обновлении существующего приключения замените **все четыре вкладки**. После хода с выключенным Optimized Context существующая карточка World Calendar появится в категории **Settings** под названием **⏳ Simple Calendar**. Дата и настройки сохранятся. Для оригинального Toolbox настройка CYOA Choice Size переименовывается в Ideas Choice Size с сохранением значения. В новом приключении карточка ⏳ Simple Calendar создаётся выключенной. В её **Description** измените `Enabled: false` на `Enabled: true`, чтобы включить календарь.
+When upgrading, replace **all four tabs**. Run a turn with Optimized Context off. Toolbox moves the World Calendar card to **Settings** and renames it **⏳ Simple Calendar**, keeping its date and settings. It also renames CYOA Choice Size to Ideas Choice Size and keeps your value. In new adventures the calendar starts disabled. Change `Enabled: false` to `Enabled: true` in the card’s **Description** to activate it.
 
-## Команды
+## Commands
 
-Введите команду в режиме **Do** или **Say**. Команды начинаются с `:`. Регистр букв в имени команды и типе шаблона свободный.
+Enter commands in **Do** or **Say** mode. Start each command with `:`. Command names and template types are case-insensitive.
 
-| Команда | Псевдоним | Что делает |
+| Command | Alias | Description |
 | --- | --- | --- |
-| `:ideas` | `:a` | Предлагает четыре варианта развития. Выберите вариант командой `:1`, `:2`, `:3` или `:4`. |
-| `:snapshot` | `:s` | Визуальное описание. Пример `:s the docks`. |
-| `:mindview` | `:m` | Внутренний монолог. Пример `:m Mara`. |
-| `:map` | `:w` | План места, связи и ориентиры. Пример `:w Red Willow Tavern`. |
-| `:fastforward` | `:f` | Кратко пересказывает события до заданного момента. Пример `:f the next morning`. |
-| `:protagonist` | `:p` | Меняет персонажа, за которого вы играете. Пример `:p Mara`. |
-| `:direct` | `:d` | Задаёт направление сцены. Пример `:d Mara waits for the bell`. |
-| `:card` | `:c` | Создаёт Prompt Card или Story Card. |
-| `:update` | `:u` | Обновляет карточку. Пример `:u Mara; include her new role`. |
-| `:motive` | `:v` | Записывает текущий мотив персонажа. Пример `:v Mara`. |
-| `:reflect` | `:x` | Записывает мысли персонажа. Пример `:x Mara`. |
-| `:relationships` | `:r` | Показывает связи, записанные в карточках. |
-| `:speed` | `:z` | Меняет темп повествования. Примеры `:z 0.25` и `:z reset`. |
-| `:help` | `:h` | Показывает справку Toolbox, затем Simple Calendar. |
-| `:list` | `:l` | Показывает список инструментов. |
-| `:summary repair` | — | Проверяет и восстанавливает границы Smart Summary без генерации. |
+| `:ideas` | `:a` | Generate four options. Choose one with `:1`, `:2`, `:3` or `:4`. |
+| `:snapshot` | `:s` | Describe a scene visually. Try `:s the docks`. |
+| `:mindview` | `:m` | Show a character’s inner monologue. Try `:m Mara`. |
+| `:map` | `:w` | Describe the layout, connections and landmarks of a place. Try `:w Red Willow Tavern`. |
+| `:fastforward` | `:f` | Summarize events up to a given point. Try `:f the next morning`. |
+| `:protagonist` | `:p` | Switch the character you play. Try `:p Mara`. |
+| `:direct` | `:d` | Set the direction of the scene. Try `:d Mara waits for the bell`. |
+| `:card` | `:c` | Create a Prompt Card or Story Card. |
+| `:update` | `:u` | Update a card. Try `:u Mara; include her new role`. |
+| `:motive` | `:v` | Record a character’s current motive. Try `:v Mara`. |
+| `:reflect` | `:x` | Record a character’s thoughts. Try `:x Mara`. |
+| `:relationships` | `:r` | Show relationships recorded in cards. |
+| `:speed` | `:z` | Change the narrative pace. Try `:z 0.25` or `:z reset`. |
+| `:help` | `:h` | Show Toolbox help followed by Simple Calendar help. |
+| `:list` | `:l` | List available tools. |
+| `:summary repair` | — | Check and repair Smart Summary boundaries without generating text. |
 
-У Fast Forward заголовок выглядит как `⏩ Fast Forward: Events leading up to the next morning`. В инструментах с переключателем видимости за `Visible to AI? (Y/N)` сразу идёт результат. Поменяйте `N` на `Y` в тексте результата, чтобы добавить его в контекст как отступление, или `Y` на `N`, чтобы скрыть его от модели.
+Fast Forward uses headings such as `⏩ Fast Forward: Events leading up to the next morning`. In tools with a visibility switch, the result follows `Visible to AI? (Y/N)`. Edit the response and change `N` to `Y` to include the result as an aside in the model’s context. Change it back to `N` to hide it.
 
-Для расписания добавьте `-s` с числом, например `:snapshot -s20 the docks` или `:card -s20 -s -t=event a turning point`. Команда выполнится сразу и затем будет повторяться с заданным интервалом на подходящих ходах. Записи доступны в **Tool Schedule**. У других инструментов отдельно написанный `-s` задаёт исходный интервал в 10 ходов.
+To schedule a tool, append a number to `-s`. Try `:snapshot -s20 the docks` or `:card -s20 -s -t=event a turning point`. The tool runs immediately and repeats at the specified interval on eligible turns. Edit entries in **Tool Schedule**. For tools other than `:card`, a bare `-s` uses the default interval of 10 turns.
 
 ## Simple Calendar
 
-Команды календаря работают в режимах **Story**, **Do** и **Say**. Вводите команду напрямую, например `:skip 3 days`. Календарь показывает дату и, если включено отслеживание сезонов, сезон в карточке **⏳ Simple Calendar** в категории **Settings**. Обычные ходы и Toolbox Fast Forward оставляют дату карточки прежней. Дату продвигает `:skip`.
+Enter calendar commands directly in **Story**, **Do** or **Say** mode, for example `:skip 3 days`. The **⏳ Simple Calendar** card under **Settings** shows the date and optionally the season. Only `:skip` advances the date. Ordinary turns and Toolbox Fast Forward leave it unchanged.
 
-| Команда | Результат |
+| Command | Result |
 | --- | --- |
-| `:date`, `:calendar`, `:time` | Текущая дата и сезон, если он включён. |
-| `:skip night` | Переход к следующему утру с короткой ночной сценой. |
-| `:skip 5 days`, `:skip 2 weeks`, `:skip 3 months`, `:skip 1 year` | Пропуск заданного времени и начало новой сцены. |
-| `:skip 1 year 2 months 3 days` | Пропуск с несколькими единицами времени. |
-| `:yes`, `:no` | Подтверждение или отмена ожидающего пропуска. |
-| `:undo` | Откат последнего пропуска в исходном окне из трёх действий. |
-| `:time help` | Справка только календаря. |
-| `:help`, `:h` | Объединённая справка, доступная при выключенном календаре. |
+| `:date`, `:calendar`, `:time` | Show the current date and season if enabled. |
+| `:skip night` | Advance to the next morning with a brief overnight scene. |
+| `:skip 5 days`, `:skip 2 weeks`, `:skip 3 months`, `:skip 1 year` | Skip the specified period and start a new scene. |
+| `:skip 1 year 2 months 3 days` | Combine several units in one skip. |
+| `:yes`, `:no` | Confirm or cancel a pending skip. |
+| `:undo` | Reverse the last skip within the original three-action window. |
+| `:time help` | Show calendar help only. |
+| `:help`, `:h` | Show combined help even when the calendar is disabled. |
 
-По умолчанию пропуски до семи дней включительно выполняются сразу. Более длинные требуют подтверждения. В **Description** карточки можно изменить `Auto-Skip Limit`. Для ручной правки даты и эры измените строку `Date:` в **Entry**, например на `Date: 29 February 2024 Age of Stars`. У короткой даты `2024-02-29` сохраняется текущая эра.
+By default, skips of up to seven days take effect immediately. Longer skips require confirmation. Change `Auto-Skip Limit` in **Description** to adjust the threshold. To edit the date and era manually, change the `Date:` line in **Entry** to a value such as `Date: 29 February 2024 Age of Stars`. A short date such as `2024-02-29` keeps the current era.
 
-В **Description** по умолчанию стоит `Hemisphere: North`. Для Южного полушария установите `Hemisphere: South`. При `Seasons: false` календарь убирает сезон из **Entry**, ответов на команды даты и своего блока контекста для ИИ. `Seasons: true` возвращает сезон для выбранного полушария.
+**Description** defaults to `Hemisphere: North`. Use `Hemisphere: South` for the Southern Hemisphere. Set `Seasons: false` to hide the season from **Entry**, date responses and the calendar’s model context. Set `Seasons: true` to restore it for the selected hemisphere.
 
-Чтобы по умолчанию создавать календарь без сезонов, установите `SEASONS_ENABLED: false` в `WorldCalendarSettings` в начале Library. Явное значение `Seasons` в **Description** карточки имеет приоритет.
+To disable seasons by default, set `SEASONS_ENABLED: false` in `WorldCalendarSettings` at the top of Library. An explicit `Seasons` value in **Description** takes precedence.
 
-Исходные параметры для нового приключения находятся в `WorldCalendarSettings` в начале [`scripts/library.js`](scripts/library.js). Начальная дата — 1 января 2000 AD, предел одного пропуска — примерно 1 000 лет. Включение и выключение выполняются через карточку ⏳ Simple Calendar.
+Set defaults for new adventures in `WorldCalendarSettings` at the top of [`scripts/library.js`](scripts/library.js). The initial date is 1 January 2000 AD. A single skip can cover roughly 1,000 years. Use the ⏳ Simple Calendar card to turn the calendar on or off.
 
-## Карточки
+## Cards
 
-| Ввод | Результат |
+| Input | Result |
 | --- | --- |
-| `:card Deepwater Station` | Свободная генерация с форматом из **Tool Settings → Default to Prompt Cards**. |
-| `:card -p -t=character Mara` | Prompt Card по шаблону Character. |
-| `:card -s -t=location Deepwater Station; include the old elevator` | Story Card по шаблону Location с дополнительной инструкцией после точки с запятой. |
-| `:card -s -t="Trade Route" Amber Road` | Story Card типа Trade Route. Если есть одноимённый шаблон, команда использует его, иначе применяет свободную генерацию. |
+| `:card Deepwater Station` | Generate a free-form card using **Tool Settings → Default to Prompt Cards** to select the format. |
+| `:card -p -t=character Mara` | Create a Prompt Card from the Character template. |
+| `:card -s -t=location Deepwater Station; include the old elevator` | Create a Story Card from the Location template with an extra instruction after the semicolon. |
+| `:card -s -t="Trade Route" Amber Road` | Create a Trade Route Story Card. Toolbox uses a matching template if available and otherwise generates a free-form entry. |
 
-`-p` явно выбирает Prompt Card. `-s` явно выбирает Story Card. При вводе обоих флагов действует последний. `-t=` выбирает тип и, при наличии, соответствующий шаблон. Имена из нескольких слов заключайте в кавычки.
+Use `-p` for a Prompt Card or `-s` for a Story Card. If you supply both flags, the last one wins. Use `-t=` to select a type and its matching template if one exists. Quote multi-word names.
 
-Prompt Cards включаются в контекст через **Prompt Load Order**. У Story Cards триггеры вычисляются по названию согласно **Full-Title Triggers**. В результате генерации можно отредактировать поля или переключить `S/P`. Для изменения триггеров Story Card отредактируйте строку `🎴 Card Triggers:` перед переключателем видимости. Правки применятся на следующем действии. Undo сохраняет карточку. Retry для того же результата заменяет карточку после успешной генерации.
+**Prompt Load Order** controls which Prompt Cards enter the context. Toolbox derives Story Card triggers from the title according to **Full-Title Triggers**. Edit fields or switch `S/P` in the generated response. To change Story Card triggers, edit `🎴 Card Triggers:` above the visibility switch. Changes take effect on the next action. Undo keeps the card. Retry replaces it after successful generation.
 
-Для шаблона **Character** Toolbox сам определяет статус в названии обеих разновидностей карточек. Если в приключении ещё нет Prompt Cards персонажей и текущего протагониста, первый созданный персонаж получит название `Mara - Character (Protagonist)`. Иначе Toolbox добавит `(Supporting Character)`. Чтобы назначить другого героя, используйте `:protagonist`.
+The **Character** template assigns the status in the title for both card formats. With no existing Character Prompt Cards and no current protagonist, Toolbox creates `Mara - Character (Protagonist)`. Otherwise, the new character gets `(Supporting Character)`. Use `:protagonist` to change who you play.
 
-При обычной генерации Toolbox добавляет в **Core Instructions** строку вида `The story is told from Mara Elara Vale's perspective.` Полное имя берётся из названия карточки `Mara Elara Vale - Character (Protagonist)`. Правило действует при отключённых Default Instructions и Basic Personification. При смене одного героя на другого через `:protagonist` (`:p`) Toolbox передаёт модели уведомление с двумя полными именами и сам вставляет его в начало сохранённого ответа.
+For ordinary narration, Toolbox adds `The story is told from Mara Elara Vale's perspective.` to **Core Instructions**, taking the full name from `Mara Elara Vale - Character (Protagonist)`. This works even with Default Instructions and Basic Personification off. When you switch protagonists with `:protagonist` (`:p`), Toolbox sends the model a notice with both full names and inserts it at the start of the saved response.
 
 `[The protagonist has changed from Mara Elara Vale to Quinn Imani Gray. Continue the story from Quinn Imani Gray's perspective.]`
 
-Уведомление остаётся в истории и включается в последующий контекст вместе с ответом. Retry заменяет ответ, сохраняя одну строку о смене героя. Модель получает указание показать новую перспективу в первом предложении и продолжить с последнего события. Грамматическое лицо и время берутся из **Style**.
+The notice stays in history and enters subsequent context with the response. Retry replaces the response and keeps one copy of the notice. The model receives instructions to establish the new perspective in the first sentence and continue from the last event. **Style** controls grammatical person and tense.
 
-### Редактирование и создание шаблонов
+### Editing and creating templates
 
-При первом запуске в **Story Cards** появляются 14 шаблонов в одной группе `Template`. Для изменения существующего откройте его карточку и отредактируйте Entry. Для нового создайте карточку с названием шаблона, например `🛶 Trade Route`, укажите **Custom Type** `Template` и оставьте **Triggers** пустым. Название шаблона сопоставляется с `-t=` без учёта регистра и ведущего эмодзи.
+On first use, Toolbox adds 14 templates under `Template` in **Story Cards**. Open a template and edit **Entry**. To add one, create a card named after the template, such as `🛶 Trade Route`, set **Custom Type** to `Template` and leave **Triggers** empty. Toolbox matches `-t=` to the title regardless of capitalization or a leading emoji.
 
-Чтобы выбрать тип итоговой Prompt Card, добавьте в **Notes** строку `Prompt Category: Character`, `Prompt Category: World` или `Prompt Category: Story`. По умолчанию используется `World`. Старые шаблоны `Component - …` переходят в `Template` при следующем запуске Toolbox в обычном режиме и сохраняют тип создаваемых карточек.
+Set the generated Prompt Card’s category with a single line in **Notes**. Use `Prompt Category: Character`, `Prompt Category: World` or `Prompt Category: Story`. The default is `World`. On the next run in normal mode, Toolbox converts legacy `Component - …` templates to `Template` and preserves their categories in **Notes**.
 
-Пример Entry для Trade Route
+Example **Entry** for Trade Route
 
 ```text
 > Name: Give the official name of the route.
@@ -95,53 +95,53 @@ Prompt Cards включаются в контекст через **Prompt Load O
 > Special Instructions: Include trade constraints from established lore.
 ```
 
-Каждая строка `> Поле: инструкция` задаёт поле результата. `Size: N` в конце строки указывает ориентир в словах для этого поля. `Special Instructions` задаёт общую инструкцию модели. В динамическом поле `!{Waypoint Name}` модель подставляет конкретное название и может создать несколько строк с разными названиями. `Title` задаёт заголовок карточки. Поле шаблона `Triggers` хранится в Entry как обычное поле. Строка `🎴 Card Triggers:` отдельно управляет триггерами Story Card.
+Each `> Field: instruction` line defines an output field. End a line with `Size: N` to suggest a word count. `Special Instructions` applies to the entire card. For a dynamic field such as `!{Waypoint Name}`, the model supplies a specific name and may generate several differently named lines. `Title` sets the card title. A template field named `Triggers` stays in **Entry** as ordinary text. Use `🎴 Card Triggers:` to control Story Card triggers separately.
 
-| Категория создаваемой Prompt Card | Стандартные шаблоны |
+| Generated Prompt Card category | Built-in templates |
 | --- | --- |
 | Character | Character, Relationship |
 | World | Class, Profession, Region, Location, Faction, Species, Magic, Technology, Lore, Item, Event, Quest |
 
-## Настройки и контекст
+## Settings and context
 
-Начальные настройки контекста, инструментов, Dynamic Opening и оформления вывода собраны в блоке `ToolboxSettings` рядом с `WorldCalendarSettings` в начале [`scripts/library.js`](scripts/library.js). В запущенном приключении настройки меняются через карточки Settings.
+Configure default context, tools, Dynamic Opening and output formatting in `ToolboxSettings` beside `WorldCalendarSettings` at the top of [`scripts/library.js`](scripts/library.js). In an existing adventure, edit the Settings cards.
 
-| Настройка | Значение по умолчанию |
+| Setting | Default |
 | --- | --- |
 | Improved Story Summarization | `true` |
 | AI Card Management | `false` |
 | Prompt Load/Unload Notifications | `false` |
 | Reminder Text | `false` |
 
-Smart Summary проверяет переполнение на **Continue** до добавления накопленных сводок. Если набрался достаточный объём несжатой истории, Toolbox сначала суммирует её. При меньшем объёме **Summary Summarization** может объединить обычные **Story Summary**, достигшие порога вторичной компрессии. Карточки **Compressed Story Summary** используются как справка и исключены из повторного сжатия. Если вторичная компрессия не подходит, Toolbox проверяет запасной запуск первичной по правилам v3.34, включая интервал в пять действий **Continue** для коротких фрагментов.
+On **Continue**, Smart Summary checks for overflow before adding saved summaries. If enough unsummarized history has accumulated, Toolbox summarizes it first. Otherwise, **Summary Summarization** can combine ordinary **Story Summary** cards that meet the secondary compression threshold. **Compressed Story Summary** cards provide reference material and never undergo another round of compression. If secondary compression does not apply, Toolbox checks the v3.34 fallback rules for primary compression, including the five-**Continue** interval for short passages.
 
-Если накопленные сводки занимают слишком много места, Toolbox добавляет помещающиеся карточки и отдаёт приоритет несуммированному повествованию. Отключите встроенный Auto Summarization AI Dungeon при использовании Smart Summary. При включении AI Card Management модель может управлять загрузкой Prompt Cards через **Prompt Load Order**. [Настройки оригинального Toolbox](https://github.com/FaraC-scripts/Toolbox/blob/b75a455261b234e4958f1f33999a9a6518aec115/README.md#smart-context)
+When space is tight, Toolbox prioritizes unsummarized narrative and includes the summaries that fit. Turn off AI Dungeon’s built-in Auto Summarization when using Smart Summary. With AI Card Management enabled, the model can manage Prompt Cards through **Prompt Load Order**. See the [original Toolbox settings](https://github.com/FaraC-scripts/Toolbox/blob/b75a455261b234e4958f1f33999a9a6518aec115/README.md#smart-context).
 
-### Восстановление границ Smart Summary
+### Repairing Smart Summary boundaries
 
-Toolbox проверяет границы перед суммаризацией и перед сохранением результата. Новая сводка хранит номера действий и строк, контрольный хеш повествовательного текста и несколько строк с обеих сторон границы. **Compressed Story Summary** наследует диапазоны исходных карточек. При сдвиге индексов Toolbox восстанавливает их по совпадающему тексту и соседним границам. Сводка, целиком находящаяся до доступного окна истории, отмечается как архивная. Для частично доступного диапазона Toolbox сверяет видимый хвост по сохранённой контрольной точке.
+Toolbox checks boundaries before summarizing and again before saving. New summaries store action and line numbers, a hash of the narrative and several lines on either side of each boundary. **Compressed Story Summary** cards inherit their source ranges. If indices shift, Toolbox uses matching text and neighboring boundaries to recover them. It marks summaries entirely outside the available history window as archived. For a partially visible range, it checks the visible tail against a saved checkpoint.
 
-Если исходный текст изменился или границу нельзя однозначно определить, новые сводки приостанавливаются. Можно продолжать повествование. Введите `:summary repair` через **Do** или **Say**, чтобы получить отчёт и обновить подтверждённые метаданные в Description. Команда оставляет Entry и карточки на месте. AI Dungeon может показать стандартное сообщение об остановке скрипта, поскольку ремонт завершает ход в Input до вызова модели. Отчёт доступен в сообщении приключения и журнале скрипта. [AI Dungeon Scripting API](https://help.aidungeon.com/faq/how-do-i-write-scripts-and-use-scripting)
+If the source text changes or a boundary is ambiguous, Toolbox pauses new summaries. You can keep playing. Enter `:summary repair` in **Do** or **Say** to update verified metadata in **Description** and see a report. The command preserves cards and their **Entry** text. AI Dungeon may display a script-stop message because repair ends the turn in Input before generation. Check the adventure message or script log for the report. See the [AI Dungeon Scripting API](https://help.aidungeon.com/faq/how-do-i-write-scripts-and-use-scripting).
 
-У старых сводок хеш появляется, когда найдены обе границы исходного фрагмента. Если достоверно найдено только окончание, отчёт укажет частичную проверку. Отсутствие старой строки в доступной истории при неизвестном номере действия требует проверки игроком.
+Older summaries gain a hash when Toolbox locates both source boundaries. If only the ending is reliable, the report indicates partial verification. Review the summary manually if the old line is missing from available history and the action number is unknown.
 
 ### Prompt Load Order
 
-Откройте **Prompt Load Order** в Story Cards. Чтобы изменить статус, замените букву в начале строки, например `L - 🏡 Inn - Location`. Перемещайте строки целиком, чтобы менять порядок загруженных карточек.
+Open **Prompt Load Order** in Story Cards. Change the first letter of a line to set its status, as in `L - 🏡 Inn - Location`. Move whole lines to reorder loaded cards.
 
-| Статус | Видимость | Действие AI Card Management |
+| Status | Visibility | AI Card Management |
 | --- | --- | --- |
-| `Y` | Загружена | Модель может выгрузить её. |
-| `N` | Скрыта | Модель может загрузить её. |
-| `L` (Locked) | Загружена | Статус меняет только игрок. |
-| `B` (Blocked) | Скрыта | Статус меняет только игрок. |
+| `Y` | Loaded | The model can unload the card. |
+| `N` | Hidden | The model can load the card. |
+| `L` (Locked) | Loaded | Only the player can change the status. |
+| `B` (Blocked) | Hidden | Only the player can change the status. |
 
-При первом создании **Prompt Load Order** с включённым **AI Card Management** Toolbox ставит `L` карточкам из `ToolboxSettings.LockedPromptCards`. Указывайте полные заголовки с эмодзи, если они есть. Для карточек с плейсхолдерами можно использовать тот же `${...}`, что и в заголовке.
+When Toolbox first creates **Prompt Load Order** with **AI Card Management** enabled, it assigns `L` to cards listed in `ToolboxSettings.LockedPromptCards`. Use full titles, including any leading emoji. For titles with placeholders, use the same `${...}` syntax as the card.
 
-Ручные статусы действуют и при выключенном AI Card Management. Toolbox сохраняет `L` и `B` при обновлении списка, перестановке строк и переименовании карточек. Карточки, добавленные после инициализации, получают `Y`.
+Manual statuses also work with AI Card Management off. Toolbox preserves `L` and `B` when refreshing the list, moving lines or renaming cards. Cards added after initialization start with `Y`.
 
-**Optimized Context.** При `info.useCacheEfficient === true` команды `:help`, `:list` и `:relationships` работают вместе с псевдонимами. `:1`–`:4` выбирают вариант из предыдущего ответа. Если Simple Calendar включён, доступны просмотр даты (`:date`, `:calendar`, `:time`), справка (`:time help`, `/help`), отмена (`:no`) и откат (`:undo`). Просмотр даты и справки сохраняет ожидающее подтверждение пропуска. Чтобы включить календарь в новом приключении, сначала запустите обычный ход с выключенным Optimized Context и включите карточку ⏳ Simple Calendar.
+**Optimized Context.** When `info.useCacheEfficient === true`, you can use `:help`, `:list`, `:relationships` and their aliases. Use `:1` through `:4` to choose an option from the previous response. With Simple Calendar enabled, you can check the date (`:date`, `:calendar`, `:time`), request help (`:time help`, `/help`), cancel a pending skip (`:no`) or undo a skip (`:undo`). Date and help commands preserve pending confirmations. To activate the calendar in a new adventure, first run a normal turn with Optimized Context off and enable the ⏳ Simple Calendar card.
 
-Перестройка контекста, модельные инструменты, расписание и календарные пропуски (`:skip`, `:yes`) возобновляются при `false`. Настройки, карточки и накопленные данные сохраняются. Хук без поля использует последнее известное значение. Если новое значение впервые приходит в Context, Input на этом ходу ещё использует предыдущее. Результат справки, списка и других команд чтения формирует скрипт в Output. AI Dungeon может запустить обычную генерацию до вызова этого хука. [Обновление Scripting API](https://play.aidungeon.com/whats-new/patch/patch:100000819)
+Context rebuilding, model-driven tools, scheduling and calendar skips (`:skip`, `:yes`) resume when the flag returns to `false`. Settings, cards and accumulated data persist. Hooks without the flag use its last known value. If Context receives a new value first, Input still uses the previous value that turn. The script produces help, lists and other read-only responses in Output. AI Dungeon may run normal generation before that hook. See the [Scripting API update](https://play.aidungeon.com/whats-new/patch/patch:100000819).
 
-Импорт Universal Generator поддерживает `Placeholder - Main`, `Placeholder - Protagonist` и `Placeholder - Background`. Dynamic Opening включается в **Hidden → Dynamic Opening** в начале [`scripts/library.js`](scripts/library.js). Он использует компоненты Narrative, Scenario, Backstory и Style при запуске приключения. [Universal Generator и Dynamic Opening](https://github.com/FaraC-scripts/Universal-Generator-Scenario-Publishing#dynamic-openings)
+Universal Generator imports support `Placeholder - Main`, `Placeholder - Protagonist` and `Placeholder - Background`. Enable Dynamic Opening under **Hidden → Dynamic Opening** at the top of [`scripts/library.js`](scripts/library.js). It uses Narrative, Scenario, Backstory and Style when the adventure starts. See [Universal Generator and Dynamic Opening](https://github.com/FaraC-scripts/Universal-Generator-Scenario-Publishing#dynamic-openings).
